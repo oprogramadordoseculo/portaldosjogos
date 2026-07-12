@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#22382f">
+<title>Forca no Quadro</title>
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --lousa:#22382f;        /* verde-lousa profundo */
+    --lousa-clara:#2c463a;
+    --giz:#f3eedd;          /* branco-giz */
+    --giz-amarelo:#f0d377;  /* giz amarelo p/ acertos */
+    --giz-rosa:#e98a8a;     /* giz rosa p/ erros */
+    --madeira:#8a5a33;      /* moldura de madeira */
+    --madeira-escura:#6b4426;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    font-family:'Patrick Hand',cursive;
+    background:var(--madeira-escura);
+    color:var(--giz);
+    display:flex;justify-content:center;align-items:stretch;
+    min-height:100vh;
+  }
+  /* ---------- moldura + lousa ---------- */
+  .quadro{
+    width:100%;max-width:520px;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(255,255,255,.045), transparent 55%),
+      radial-gradient(ellipse at 75% 80%, rgba(255,255,255,.03), transparent 50%),
+      var(--lousa);
+    border:10px solid var(--madeira);
+    border-radius:10px;
+    box-shadow:inset 0 0 40px rgba(0,0,0,.45), 0 8px 24px rgba(0,0,0,.5);
+    padding:16px 14px 20px;
+    display:flex;flex-direction:column;gap:10px;
+  }
+  header{display:flex;justify-content:space-between;align-items:baseline}
+  h1{
+    font-family:'Caveat',cursive;font-weight:700;
+    font-size:2rem;letter-spacing:.5px;color:var(--giz);
+    text-shadow:0 0 6px rgba(243,238,221,.25);
+  }
+  .placar{font-size:1.05rem;opacity:.85}
+  .placar b{color:var(--giz-amarelo)}
+  .categoria{
+    font-family:'Caveat',cursive;font-size:1.35rem;
+    color:var(--giz-amarelo);text-align:center;min-height:1.6rem;
+  }
+  /* ---------- desenho da forca ---------- */
+  .cena{display:flex;justify-content:center}
+  svg{width:min(64vw,240px);height:auto}
+  .traco{
+    stroke:var(--giz);stroke-width:4;stroke-linecap:round;fill:none;
+    filter:drop-shadow(0 0 1.5px rgba(243,238,221,.35));
+  }
+  .parte{opacity:0;transition:opacity .35s ease}
+  .parte.on{opacity:1}
+  .parte.morto{stroke:var(--giz-rosa)}
+  /* ---------- palavra ---------- */
+  .palavra{
+    display:flex;flex-wrap:wrap;justify-content:center;gap:8px;
+    min-height:52px;padding:4px;
+  }
+  .letra{
+    width:32px;height:44px;
+    border-bottom:3px solid var(--giz);
+    display:flex;align-items:flex-end;justify-content:center;
+    font-size:1.7rem;color:var(--giz-amarelo);
+    padding-bottom:2px;
+  }
+  .letra.espaco{border-bottom:none;width:16px}
+  .letra.revelada{color:var(--giz-rosa)}
+  /* ---------- mensagens ---------- */
+  .aviso{
+    text-align:center;font-size:1.25rem;min-height:1.8rem;
+    font-family:'Caveat',cursive;
+  }
+  .aviso.vitoria{color:var(--giz-amarelo)}
+  .aviso.derrota{color:var(--giz-rosa)}
+  .erradas{
+    text-align:center;font-size:1rem;color:var(--giz-rosa);
+    letter-spacing:4px;min-height:1.3rem;opacity:.9;
+  }
+  /* ---------- teclado ---------- */
+  .teclado{
+    display:grid;grid-template-columns:repeat(9,1fr);gap:6px;
+  }
+  .tecla{
+    font-family:'Patrick Hand',cursive;font-size:1.15rem;
+    background:rgba(243,238,221,.08);
+    border:1.5px solid rgba(243,238,221,.5);
+    border-radius:8px;color:var(--giz);
+    padding:9px 0;cursor:pointer;user-select:none;
+    transition:transform .08s ease, background .2s;
+  }
+  .tecla:active{transform:scale(.92)}
+  .tecla.certa{background:rgba(240,211,119,.28);border-color:var(--giz-amarelo);color:var(--giz-amarelo)}
+  .tecla.errada{background:rgba(233,138,138,.16);border-color:var(--giz-rosa);color:var(--giz-rosa);opacity:.55}
+  .tecla:disabled{cursor:default}
+  /* ---------- botões ---------- */
+  .acoes{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .botao{
+    font-family:'Patrick Hand',cursive;font-size:1.1rem;
+    background:transparent;color:var(--giz);
+    border:2px dashed rgba(243,238,221,.65);
+    border-radius:10px;padding:9px 18px;cursor:pointer;
+  }
+  .botao:active{transform:scale(.95)}
+  .botao.destaque{border-style:solid;color:var(--giz-amarelo);border-color:var(--giz-amarelo)}
+  /* ---------- tela inicial / 2 jogadores ---------- */
+  .tela{display:flex;flex-direction:column;gap:14px;align-items:center;padding:18px 6px}
+  .tela p{text-align:center;font-size:1.15rem;opacity:.9;max-width:34ch}
+  .campo{
+    font-family:'Patrick Hand',cursive;font-size:1.2rem;
+    background:rgba(0,0,0,.25);border:2px solid rgba(243,238,221,.5);
+    border-radius:10px;color:var(--giz);padding:10px 14px;
+    width:min(90%,300px);text-align:center;letter-spacing:2px;
+  }
+  .campo::placeholder{color:rgba(243,238,221,.4);letter-spacing:normal}
+  .niveis{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .botao.nivel{font-size:1rem;padding:7px 12px;opacity:.55}
+  .botao.nivel.selecionado{
+    opacity:1;border-style:solid;border-color:var(--giz-amarelo);
+    color:var(--giz-amarelo);background:rgba(240,211,119,.1);
+  }
+  .descNivel{font-size:1rem !important;opacity:.7 !important;min-height:1.4rem}
+  .oculto{display:none !important}
+  footer{text-align:center;font-size:.85rem;opacity:.5;margin-top:2px}
+</style>
+</head>
+<body>
+<div class="quadro">
+  <header>
+    <h1>Forca no Quadro ✏️</h1>
+    <div class="placar">✔ <b id="vitorias">0</b> &nbsp; ✘ <b id="derrotas">0</b></div>
+  </header>
+
+  <!-- TELA INICIAL -->
+  <section id="telaInicio" class="tela">
+    <p>Adivinhe a palavra antes que o bonequinho seja enforcado. Cada erro desenha uma parte do corpo!</p>
+    <div class="niveis">
+      <button class="botao nivel selecionado" data-nivel="facil">🟢 Fácil</button>
+      <button class="botao nivel" data-nivel="medio">🟡 Médio</button>
+      <button class="botao nivel" data-nivel="avancado">🔴 Avançado</button>
+    </div>
+    <p class="descNivel" id="descNivel">Palavras curtas e conhecidas, com dica.</p>
+    <button class="botao destaque" id="btnSozinho">🎲 Jogar (o jogo escolhe)</button>
+    <button class="botao" id="btnDupla">👥 2 jogadores (amigo escolhe)</button>
+  </section>
+
+  <!-- TELA 2 JOGADORES -->
+  <section id="telaDupla" class="tela oculto">
+    <p>Passe o celular para quem vai escolher. Digite a palavra secreta (ninguém olha! 🙈)</p>
+    <input class="campo" id="palavraSecreta" type="password" autocomplete="off"
+           placeholder="palavra secreta" maxlength="20">
+    <input class="campo" id="dicaSecreta" type="text" autocomplete="off"
+           placeholder="dica (opcional)" maxlength="30">
+    <button class="botao destaque" id="btnComecarDupla">Começar!</button>
+    <button class="botao" id="btnVoltar">← Voltar</button>
+  </section>
+
+  <!-- TELA DO JOGO -->
+  <section id="telaJogo" class="oculto" style="display:flex;flex-direction:column;gap:10px">
+    <div class="categoria" id="categoria"></div>
+    <div class="cena">
+      <svg viewBox="0 0 200 220" aria-label="Desenho da forca">
+        <!-- estrutura da forca -->
+        <path class="traco" d="M20 205 L110 205"/>
+        <path class="traco" d="M50 205 L50 20"/>
+        <path class="traco" d="M48 20 L140 22"/>
+        <path class="traco" d="M50 50 L80 21"/>
+        <path class="traco" d="M138 22 L138 48"/>
+        <!-- partes do corpo (aparecem a cada erro) -->
+        <circle class="traco parte" id="p0" cx="138" cy="66" r="17"/>            <!-- cabeça -->
+        <path   class="traco parte" id="p1" d="M138 83 L138 94"/>                <!-- pescoço -->
+        <path   class="traco parte" id="p2" d="M138 94 L138 145"/>               <!-- corpo -->
+        <path   class="traco parte" id="p3" d="M138 102 L114 126"/>              <!-- braço esq -->
+        <path   class="traco parte" id="p4" d="M138 102 L162 126"/>              <!-- braço dir -->
+        <path   class="traco parte" id="p5" d="M138 145 L118 178"/>              <!-- perna esq -->
+        <path   class="traco parte" id="p6" d="M138 145 L158 178"/>              <!-- perna dir -->
+        <!-- rostinho (só na derrota) -->
+        <g class="parte" id="rosto">
+          <path class="traco parte morto on" d="M130 60 L136 66 M136 60 L130 66" style="stroke-width:2.5"/>
+          <path class="traco parte morto on" d="M140 60 L146 66 M146 60 L140 66" style="stroke-width:2.5"/>
+          <path class="traco parte morto on" d="M131 75 Q138 70 145 75" style="stroke-width:2.5"/>
+        </g>
+      </svg>
+    </div>
+
+    <div class="palavra" id="palavra"></div>
+    <div class="erradas" id="erradas"></div>
+    <div class="aviso" id="aviso"></div>
+    <div class="teclado" id="teclado"></div>
+    <div class="acoes">
+      <button class="botao destaque oculto" id="btnDeNovo">🔄 Jogar de novo</button>
+      <button class="botao" id="btnMenu">🏠 Menu</button>
+    </div>
+  </section>
+
+  <footer>feito com giz &amp; poesia</footer>
+</div>
+
+<script>
+// ================== BANCO DE PALAVRAS (3 NÍVEIS) ==================
+const BANCO = {
+  facil: {
+    "Animais": ["GATO","PATO","RATO","URSO","LEAO","PEIXE","SAPO","GALO","VACA","BODE","COBRA","ARARA"],
+    "Frutas": ["UVA","CAJU","MANGA","LIMAO","PERA","BANANA","GOIABA","MELAO","COCO","AMORA"],
+    "Objetos": ["MESA","BOLA","LIVRO","PORTA","COPO","CHAVE","SINO","VELA","FACA","REDE"],
+    "Corpo": ["OLHO","BOCA","PERNA","BRACO","DEDO","NARIZ","ORELHA","JOELHO","OMBRO","PE"],
+    "Natureza": ["SOL","LUA","MAR","RIO","FLOR","CHUVA","VENTO","PEDRA","FOLHA","NUVEM"]
+  },
+  medio: {
+    "Literatura & Poesia": ["SONETO","METAFORA","CRONICA","ESTROFE","LIRISMO","NARRADOR","ANTOLOGIA","POESIA","ROMANCE","FABULA","CORDEL","REPENTE"],
+    "Animais": ["TAMANDUA","CAPIVARA","JACARE","TUCANO","GOLFINHO","PINGUIM","AVESTRUZ","CAMALEAO","TARTARUGA","PREGUICA"],
+    "Frutas": ["JABUTICABA","MARACUJA","PITANGA","ACEROLA","GRAVIOLA","CARAMBOLA","TAMARINDO","FRAMBOESA","ABACAXI","JAMELAO"],
+    "Brasil": ["CARNAVAL","FEIJOADA","CERRADO","AMAZONIA","CANGACO","SERTANEJO","MANDACARU","CAATINGA","PANTANAL","QUILOMBO"],
+    "Mente & Emoções": ["SAUDADE","ALEGRIA","CORAGEM","TRISTEZA","EMPATIA","GRATIDAO","CIUMES","NOSTALGIA","ESPERANCA","VONTADE"]
+  },
+  avancado: {
+    "Filosofia": ["EXISTENCIALISMO","EPISTEMOLOGIA","FENOMENOLOGIA","METAFISICA","ESTOICISMO","DIALETICA","HERMENEUTICA","NIILISMO","EMPIRISMO","RACIONALISMO","MAIEUTICA","AXIOLOGIA"],
+    "Mente & Emoções": ["INCONSCIENTE","RESILIENCIA","INTROSPECCAO","MELANCOLIA","AMBIVALENCIA","EFEMERIDADE","INQUIETUDE","CONTEMPLACAO","SUBJETIVIDADE","AUTOCONHECIMENTO"],
+    "Literatura & Poesia": ["VERSIFICACAO","ALITERACAO","INTERTEXTUALIDADE","EPIGRAFE","PARADOXO","PROSOPOPEIA","SINESTESIA","ENJAMBEMENT","HIPERBOLE","METONIMIA"],
+    "Palavras raras": ["IDIOSSINCRASIA","SERENDIPIDADE","PETRICOR","INEFAVEL","SOBREJACENTE","PUSILANIME","OBNUBILADO","RECALCITRANTE","CIRCUNSPECTO","VICISSITUDE"],
+    "Brasil profundo": ["ABAPORU","TROPICALISMO","MODERNISMO","BUMBA MEU BOI","MARACATU","LITERATURA DE CORDEL","CIRANDA","CATIRA","FREVO","CARIMBO"]
+  }
+};
+const NOMES_NIVEL = { facil: "🟢 Fácil", medio: "🟡 Médio", avancado: "🔴 Avançado" };
+let nivelAtual = "facil";
+const MAX_ERROS = 7; // cabeça, pescoço, corpo, 2 braços, 2 pernas
+
+// ================== ESTADO ==================
+let palavra = "", categoria = "", certas = new Set(), erradas = new Set(), fim = false;
+let placar = { v: 0, d: 0 };
+try { placar = JSON.parse(localStorage.getItem("forcaPlacar")) || placar; } catch(e){}
+
+// ================== ELEMENTOS ==================
+const $ = id => document.getElementById(id);
+const telas = { inicio: $("telaInicio"), dupla: $("telaDupla"), jogo: $("telaJogo") };
+
+function mostrar(nome){
+  Object.entries(telas).forEach(([k,el]) => el.classList.toggle("oculto", k !== nome));
+}
+function atualizaPlacar(){
+  $("vitorias").textContent = placar.v;
+  $("derrotas").textContent = placar.d;
+  localStorage.setItem("forcaPlacar", JSON.stringify(placar));
+}
+
+// remove acentos p/ comparação (JOGADOR digita J, casa com Ç? não — Ç vira C)
+const normaliza = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/Ç/g,"C").toUpperCase();
+
+// ================== NOVO JOGO ==================
+function novoJogo(pal, cat){
+  palavra = normaliza(pal.trim());
+  categoria = cat;
+  certas = new Set(); erradas = new Set(); fim = false;
+  $("categoria").textContent = cat ? "Dica: " + cat : "";
+  $("aviso").textContent = ""; $("aviso").className = "aviso";
+  $("erradas").textContent = "";
+  $("btnDeNovo").classList.add("oculto");
+  $("rosto").classList.remove("on");
+  for (let i=0;i<MAX_ERROS;i++){ const p=$("p"+i); p.classList.remove("on","morto"); }
+  montaTeclado(); desenhaPalavra();
+  mostrar("jogo");
+}
+
+let modoDupla = false;
+
+function sorteia(){
+  modoDupla = false;
+  const banco = BANCO[nivelAtual];
+  const cats = Object.keys(banco);
+  const cat = cats[Math.floor(Math.random()*cats.length)];
+  const lista = banco[cat];
+  // no avançado, sem dica de categoria — só o nível
+  const dica = nivelAtual === "avancado" ? "" : cat;
+  novoJogo(lista[Math.floor(Math.random()*lista.length)], dica);
+  if (nivelAtual === "avancado") $("categoria").textContent = NOMES_NIVEL.avancado + " — sem dica!";
+}
+
+// ================== INTERFACE ==================
+function desenhaPalavra(){
+  const cont = $("palavra"); cont.innerHTML = "";
+  for (const ch of palavra){
+    const d = document.createElement("div");
+    if (ch === " "){ d.className = "letra espaco"; }
+    else {
+      d.className = "letra";
+      d.textContent = (certas.has(ch) || fim) ? ch : "";
+      if (fim && !certas.has(ch)) d.classList.add("revelada");
+    }
+    cont.appendChild(d);
+  }
+}
+
+function montaTeclado(){
+  const cont = $("teclado"); cont.innerHTML = "";
+  for (const l of "ABCDEFGHIJKLMNOPQRSTUVWXYZ"){
+    const b = document.createElement("button");
+    b.className = "tecla"; b.textContent = l;
+    b.onclick = () => tentar(l, b);
+    cont.appendChild(b);
+  }
+}
+
+// ================== LÓGICA ==================
+function tentar(letra, botao){
+  if (fim || certas.has(letra) || erradas.has(letra)) return;
+  if (palavra.includes(letra)){
+    certas.add(letra);
+    botao.classList.add("certa"); botao.disabled = true;
+    desenhaPalavra();
+    const todas = [...palavra].every(ch => ch === " " || certas.has(ch));
+    if (todas) vencer();
+  } else {
+    erradas.add(letra);
+    botao.classList.add("errada"); botao.disabled = true;
+    $("erradas").textContent = [...erradas].join(" ");
+    const n = erradas.size;
+    if (n <= MAX_ERROS) $("p"+(n-1)).classList.add("on");
+    if (n >= MAX_ERROS) perder();
+  }
+}
+
+function vencer(){
+  fim = true; placar.v++; atualizaPlacar();
+  $("aviso").textContent = "🎉 Você salvou o bonequinho!";
+  $("aviso").classList.add("vitoria");
+  $("btnDeNovo").classList.remove("oculto");
+  travaTeclado();
+}
+
+function perder(){
+  fim = true; placar.d++; atualizaPlacar();
+  for (let i=0;i<MAX_ERROS;i++) $("p"+i).classList.add("morto");
+  $("rosto").classList.add("on");
+  $("aviso").textContent = "💀 Game over! A palavra era: " + palavra;
+  $("aviso").classList.add("derrota");
+  $("btnDeNovo").classList.remove("oculto");
+  desenhaPalavra(); travaTeclado();
+}
+
+function travaTeclado(){
+  document.querySelectorAll(".tecla").forEach(b => b.disabled = true);
+}
+
+// teclado físico também funciona
+document.addEventListener("keydown", e => {
+  if (telas.jogo.classList.contains("oculto")) return;
+  const l = normaliza(e.key);
+  if (l.length === 1 && l >= "A" && l <= "Z"){
+    const botoes = [...document.querySelectorAll(".tecla")];
+    const b = botoes.find(x => x.textContent === l);
+    if (b) tentar(l, b);
+  }
+});
+
+// ================== BOTÕES ==================
+const DESCRICOES = {
+  facil: "Palavras curtas e conhecidas, com dica.",
+  medio: "Palavras maiores — inclui poesia e emoções.",
+  avancado: "Filosofia, palavras raras… e sem dica! 😈"
+};
+document.querySelectorAll(".nivel").forEach(b => {
+  b.onclick = () => {
+    nivelAtual = b.dataset.nivel;
+    document.querySelectorAll(".nivel").forEach(x => x.classList.toggle("selecionado", x === b));
+    $("descNivel").textContent = DESCRICOES[nivelAtual];
+  };
+});
+
+$("btnSozinho").onclick = sorteia;
+$("btnDupla").onclick = () => { $("palavraSecreta").value=""; $("dicaSecreta").value=""; mostrar("dupla"); };
+$("btnVoltar").onclick = () => mostrar("inicio");
+$("btnComecarDupla").onclick = () => {
+  const p = $("palavraSecreta").value;
+  if (normaliza(p).replace(/[^A-Z ]/g,"").trim().length < 2){
+    $("palavraSecreta").placeholder = "digite pelo menos 2 letras!";
+    $("palavraSecreta").value = ""; return;
+  }
+  modoDupla = true;
+  novoJogo(p, $("dicaSecreta").value.trim());
+};
+$("btnDeNovo").onclick = () => modoDupla ? mostrar("dupla") : sorteia();
+$("btnMenu").onclick = () => mostrar("inicio");
+
+atualizaPlacar();
+
+// ================== PWA ==================
+if ("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>

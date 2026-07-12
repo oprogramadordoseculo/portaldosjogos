@@ -1,0 +1,13 @@
+{
+  "name": "Forca Aventura",
+  "short_name": "F. Aventura",
+  "description": "Ajude o aventureiro a chegar ao objetivo!",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1b2a4a",
+  "theme_color": "#1b2a4a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

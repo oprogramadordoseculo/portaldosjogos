@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1b2a4a">
+<title>Forca Aventura</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --noite:#1b2a4a; --painel:#24365c; --claro:#eef3ff;
+    --ouro:#ffd166; --perigo:#ef6461; --vida:#7bd88f;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{
+    font-family:'Nunito',sans-serif;background:var(--noite);color:var(--claro);
+    display:flex;justify-content:center;min-height:100vh;
+  }
+  .app{width:100%;max-width:520px;padding:14px 12px 20px;display:flex;flex-direction:column;gap:10px}
+  h1{font-family:'Fredoka',sans-serif;font-size:1.7rem;text-align:center;color:var(--ouro)}
+  h2{font-family:'Fredoka',sans-serif;font-size:1.25rem;text-align:center}
+  .sub{text-align:center;opacity:.8;font-size:.98rem}
+  .oculto{display:none !important}
+
+  /* ---------- cartões de cenário ---------- */
+  .cartoes{display:flex;flex-direction:column;gap:10px}
+  .cartao{
+    border:none;border-radius:16px;padding:14px;cursor:pointer;text-align:left;
+    color:var(--claro);font-family:'Nunito',sans-serif;
+    display:flex;align-items:center;gap:12px;
+    box-shadow:0 4px 14px rgba(0,0,0,.35);transition:transform .12s;
+  }
+  .cartao:active{transform:scale(.97)}
+  .cartao .icone{font-size:2.2rem}
+  .cartao b{font-family:'Fredoka',sans-serif;font-size:1.15rem;display:block}
+  .cartao span{font-size:.9rem;opacity:.92}
+  .c-montanha{background:linear-gradient(135deg,#4a6fa5,#324b78)}
+  .c-pantano{background:linear-gradient(135deg,#3e6b4f,#28503a)}
+  .c-selva{background:linear-gradient(135deg,#2f7d5c,#1d5a40)}
+
+  /* ---------- jogadores ---------- */
+  .linhaJog{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}
+  .chip{
+    background:var(--painel);border:2px solid transparent;border-radius:999px;
+    padding:8px 16px;cursor:pointer;color:var(--claro);font-family:'Nunito',sans-serif;
+    font-weight:800;font-size:1rem;
+  }
+  .chip.sel{border-color:var(--ouro);color:var(--ouro)}
+  .botao{
+    font-family:'Fredoka',sans-serif;font-size:1.1rem;border:none;border-radius:14px;
+    padding:12px 22px;cursor:pointer;background:var(--ouro);color:#3a2c00;
+    box-shadow:0 4px 12px rgba(0,0,0,.3);
+  }
+  .botao:active{transform:scale(.96)}
+  .botao.fantasma{background:transparent;color:var(--claro);border:2px dashed rgba(238,243,255,.5);box-shadow:none}
+  .centro{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+
+  /* ---------- cena ---------- */
+  .cena{
+    position:relative;width:100%;height:230px;border-radius:16px;overflow:hidden;
+    box-shadow:0 6px 18px rgba(0,0,0,.4);
+  }
+  .cena svg{position:absolute;inset:0;width:100%;height:100%}
+  .ator{
+    position:absolute;font-size:2rem;transform:translate(-50%,50%);
+    transition:left 1s ease, bottom 1s ease;z-index:3;
+    filter:drop-shadow(0 3px 3px rgba(0,0,0,.4));
+  }
+  .meta{position:absolute;font-size:2rem;transform:translate(-50%,50%);z-index:2}
+  .ameaca{
+    position:absolute;font-size:1.9rem;transform:translate(-50%,50%);
+    transition:left 1s ease, bottom 1s ease, font-size .5s;z-index:2;
+    filter:drop-shadow(0 3px 3px rgba(0,0,0,.4));
+  }
+  @keyframes tremer{0%,100%{margin-left:0}25%{margin-left:-6px}75%{margin-left:6px}}
+  .cena.tremendo{animation:tremer .35s ease 2}
+  @keyframes queda{to{transform:translate(-50%,50%) translateY(260px) rotate(160deg);opacity:.1}}
+  .ator.caindo{animation:queda 1.4s ease-in forwards}
+  @keyframes festa{0%,100%{transform:translate(-50%,50%) scale(1)}50%{transform:translate(-50%,50%) scale(1.35) rotate(-8deg)}}
+  .ator.vitoria{animation:festa .7s ease 3}
+
+  /* ---------- HUD ---------- */
+  .hud{display:flex;justify-content:space-between;align-items:center;font-size:1rem}
+  .vidas{letter-spacing:2px}
+  .vez{color:var(--ouro);font-weight:800}
+  .narrador{
+    background:var(--painel);border-radius:12px;padding:8px 12px;text-align:center;
+    font-size:.98rem;min-height:2.4rem;display:flex;align-items:center;justify-content:center;
+  }
+  .palavra{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;min-height:46px}
+  .letra{
+    width:30px;height:40px;border-bottom:3px solid var(--claro);
+    display:flex;align-items:flex-end;justify-content:center;
+    font-size:1.5rem;font-weight:800;color:var(--ouro);padding-bottom:2px;
+  }
+  .letra.espaco{border-bottom:none;width:14px}
+  .letra.revelada{color:var(--perigo)}
+  .teclado{display:grid;grid-template-columns:repeat(9,1fr);gap:5px}
+  .tecla{
+    font-family:'Nunito',sans-serif;font-weight:800;font-size:1.05rem;
+    background:var(--painel);border:none;border-radius:8px;color:var(--claro);
+    padding:9px 0;cursor:pointer;
+  }
+  .tecla:active{transform:scale(.9)}
+  .tecla.certa{background:var(--vida);color:#0c2b14}
+  .tecla.errada{background:rgba(239,100,97,.25);color:var(--perigo);opacity:.6}
+  .tecla:disabled{cursor:default}
+  .tela{display:flex;flex-direction:column;gap:14px;padding-top:6px}
+</style>
+<link rel="manifest" href="manifest.json">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
+</head>
+<body>
+<div class="app">
+  <h1>🏔️ Forca Aventura</h1>
+
+  <!-- ===== TELA 1: CENÁRIO ===== -->
+  <section id="telaCenario" class="tela">
+    <p class="sub">O jogo vai colocar o aventureiro em apuros.<br>Adivinhem a palavra para ele chegar ao objetivo!</p>
+    <div class="cartoes">
+      <button class="cartao c-montanha" data-cen="montanha">
+        <span class="icone">🏔️</span>
+        <span><b>Topo da Montanha</b><span>Escale até a bandeira antes da avalanche</span></span>
+      </button>
+      <button class="cartao c-pantano" data-cen="pantano">
+        <span class="icone">🐊</span>
+        <span><b>Pântano dos Jacarés</b><span>Atravesse pelas pedras… tem algo na água</span></span>
+      </button>
+      <button class="cartao c-selva" data-cen="selva">
+        <span class="icone">🌴</span>
+        <span><b>Selva Perdida</b><span>Encontre o templo antes que a onça encontre você</span></span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ===== TELA 2: EQUIPE ===== -->
+  <section id="telaEquipe" class="tela oculto">
+    <h2 id="tituloEquipe">Quem vai ajudar o aventureiro?</h2>
+    <p class="sub">Joguem juntos no mesmo celular, revezando os palpites.</p>
+    <div class="linhaJog" id="chips">
+      <button class="chip sel" data-n="1">👤 Sozinho</button>
+      <button class="chip" data-n="2">👥 2</button>
+      <button class="chip" data-n="3">👥 3</button>
+      <button class="chip" data-n="4">👥 4</button>
+    </div>
+    <div class="centro">
+      <button class="botao" id="btnPartir">🎒 Partir na aventura!</button>
+      <button class="botao fantasma" id="btnTrocarCen">← Cenário</button>
+    </div>
+  </section>
+
+  <!-- ===== TELA 3: JOGO ===== -->
+  <section id="telaJogo" class="tela oculto">
+    <div class="hud">
+      <span class="vidas" id="vidas"></span>
+      <span class="vez" id="vez"></span>
+    </div>
+    <div class="cena" id="cena"></div>
+    <div class="narrador" id="narrador"></div>
+    <div class="palavra" id="palavra"></div>
+    <div class="teclado" id="teclado"></div>
+    <div class="centro">
+      <button class="botao oculto" id="btnDeNovo">🔄 Nova aventura</button>
+      <button class="botao fantasma" id="btnMenu">🏠 Cenários</button>
+    </div>
+  </section>
+</div>
+
+<script>
+// ================== CENÁRIOS ==================
+// posições em % (left, bottom) — o ator caminha do início ao fim
+const CENARIOS = {
+  montanha: {
+    nome: "Topo da Montanha",
+    ator: "🧗", meta: "🚩", ameaca: "🪨",
+    inicio: {x: 10, y: 8}, fim: {x: 86, y: 72},
+    ameacaInicio: {x: 92, y: 92}, // pedras rolando lá de cima
+    svg: `<svg viewBox="0 0 100 60" preserveAspectRatio="none">
+      <defs><linearGradient id="ceuM" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#8fb8de"/><stop offset="1" stop-color="#dbe9f4"/></linearGradient></defs>
+      <rect width="100" height="60" fill="url(#ceuM)"/>
+      <circle cx="14" cy="10" r="5" fill="#fff3c4"/>
+      <polygon points="0,60 55,60 30,25 18,38 10,32" fill="#5d7c9e"/>
+      <polygon points="20,60 100,60 92,14 72,34 60,28 44,44" fill="#41618c"/>
+      <polygon points="92,14 87,23 97,23" fill="#f4f9ff"/>
+      <ellipse cx="35" cy="8" rx="8" ry="2.4" fill="#ffffff" opacity=".8"/>
+      <ellipse cx="70" cy="6" rx="10" ry="2.6" fill="#ffffff" opacity=".7"/>
+    </svg>`,
+    frases: {
+      inicio: "O aventureiro começa a escalada. Cada letra certa é um passo para o alto!",
+      acerto: ["Boa! Ele encontrou um apoio firme na rocha. 🧗","Isso! Subiu mais um trecho!","A trilha abriu! Ele avança montanha acima."],
+      erro: ["Cuidado! Uma pedra despencou lá de cima! 🪨","O vento uivou… a avalanche se aproxima!","Ele escorregou! As pedras estão cada vez mais perto!"],
+      vitoria: "🎉 Ele fincou a bandeira no topo! A equipe venceu a montanha!",
+      derrota: "💥 A avalanche o alcançou e ele despencou… A montanha venceu desta vez."
+    }
+  },
+  pantano: {
+    nome: "Pântano dos Jacarés",
+    ator: "🚶", meta: "🏕️", ameaca: "🐊",
+    inicio: {x: 8, y: 34}, fim: {x: 90, y: 34},
+    ameacaInicio: {x: 96, y: 12},
+    svg: `<svg viewBox="0 0 100 60" preserveAspectRatio="none">
+      <defs><linearGradient id="ceuP" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#a8c98a"/><stop offset="1" stop-color="#e4eec9"/></linearGradient></defs>
+      <rect width="100" height="60" fill="url(#ceuP)"/>
+      <rect y="38" width="100" height="22" fill="#4f7d5a"/>
+      <rect y="38" width="100" height="22" fill="#31563d" opacity=".55"/>
+      <ellipse cx="20" cy="44" rx="6" ry="1.8" fill="#6fa578"/>
+      <ellipse cx="38" cy="47" rx="6" ry="1.8" fill="#6fa578"/>
+      <ellipse cx="56" cy="44" rx="6" ry="1.8" fill="#6fa578"/>
+      <ellipse cx="74" cy="47" rx="6" ry="1.8" fill="#6fa578"/>
+      <path d="M6 38 q2 -8 4 0 M10 38 q2 -10 4 0" stroke="#2c4a34" stroke-width="1.4" fill="none"/>
+      <path d="M90 38 q2 -9 4 0 M94 38 q2 -7 4 0" stroke="#2c4a34" stroke-width="1.4" fill="none"/>
+      <ellipse cx="30" cy="12" rx="9" ry="2.4" fill="#ffffff" opacity=".7"/>
+    </svg>`,
+    frases: {
+      inicio: "Ele pisa na primeira pedra do pântano. A água está estranhamente quieta…",
+      acerto: ["Pulo certeiro para a próxima pedra! 🪷","A pedra aguentou firme. Avante!","Ufa, mais um passo em segurança!"],
+      erro: ["A água se mexeu… um jacaré apareceu! 🐊","O jacaré nadou para mais perto!","Olhos surgiram na água. Ele está sendo observado…"],
+      vitoria: "🎉 Ele alcançou o acampamento na outra margem! Que travessia!",
+      derrota: "🐊 SPLASH! O jacaré foi mais rápido… O pântano venceu desta vez."
+    }
+  },
+  selva: {
+    nome: "Selva Perdida",
+    ator: "🚶", meta: "⛩️", ameaca: "🐆",
+    inicio: {x: 8, y: 14}, fim: {x: 90, y: 14},
+    ameacaInicio: {x: 96, y: 60},
+    svg: `<svg viewBox="0 0 100 60" preserveAspectRatio="none">
+      <defs><linearGradient id="ceuS" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1f4d38"/><stop offset="1" stop-color="#3f7d54"/></linearGradient></defs>
+      <rect width="100" height="60" fill="url(#ceuS)"/>
+      <rect y="50" width="100" height="10" fill="#2b4a2f"/>
+      <rect x="12" y="12" width="3.4" height="40" fill="#5a4632"/>
+      <circle cx="13.6" cy="10" r="8" fill="#2e6b45"/>
+      <rect x="40" y="6" width="3.8" height="46" fill="#4e3c2a"/>
+      <circle cx="41.8" cy="5" r="9" fill="#357a4e"/>
+      <rect x="66" y="14" width="3.2" height="38" fill="#5a4632"/>
+      <circle cx="67.6" cy="12" r="7.5" fill="#2e6b45"/>
+      <path d="M20 0 q6 14 -2 26" stroke="#66a06f" stroke-width="1.2" fill="none"/>
+      <path d="M52 0 q-6 16 2 28" stroke="#66a06f" stroke-width="1.2" fill="none"/>
+      <circle cx="86" cy="8" r="3" fill="#ffd166" opacity=".85"/>
+    </svg>`,
+    frases: {
+      inicio: "A selva fecha atrás dele. Dizem que há um templo perdido adiante…",
+      acerto: ["Ele abriu caminho no matagal! 🌿","Achou uma trilha antiga! Avante!","Os pássaros cantaram — bom sinal, siga em frente!"],
+      erro: ["Um rugido ecoou entre as árvores… 🐆","Galhos estalaram. A onça está mais perto!","Olhos amarelos brilharam na sombra…"],
+      vitoria: "🎉 O templo! Ele conseguiu — a selva revelou seu segredo!",
+      derrota: "🐆 A onça saltou das sombras… A selva venceu desta vez."
+    }
+  }
+};
+
+// ================== PALAVRAS ==================
+const PALAVRAS = {
+  "Aventura": ["EXPEDICAO","TRAVESSIA","BUSSOLA","CORAGEM","HORIZONTE","MOCHILA","ACAMPAMENTO","TRILHA","LANTERNA","MAPA DO TESOURO"],
+  "Natureza": ["CACHOEIRA","TEMPESTADE","CORREDEIRA","PENHASCO","NEBLINA","VULCAO","GERANIO","ORVALHO","RELAMPAGO","FLORESTA"],
+  "Animais": ["CAPIVARA","TAMANDUA","JAGUATIRICA","SUCURI","GAVIAO","LOBO GUARA","TUCANO","QUATI","ARIRANHA","MACACO PREGO"],
+  "Mente & Emoções": ["CORAGEM","SUPERACAO","CONFIANCA","PERSISTENCIA","MEDO","ESPERANCA","INSTINTO","SABEDORIA","EQUILIBRIO","DETERMINACAO"],
+  "Filosofia": ["DESTINO","LIBERDADE","VIRTUDE","JORNADA","PROPOSITO","OBSTACULO","VONTADE","SUPERACAO","EXISTENCIA","CAMINHO"]
+};
+const MAX_ERROS = 7;
+
+// ================== ESTADO ==================
+let cen = null, palavra = "", certas = new Set(), erradas = new Set(), fim = false;
+let jogadores = 1, vez = 0;
+
+const $ = id => document.getElementById(id);
+const telas = { cenario: $("telaCenario"), equipe: $("telaEquipe"), jogo: $("telaJogo") };
+const mostrar = n => Object.entries(telas).forEach(([k,el]) => el.classList.toggle("oculto", k !== n));
+const normaliza = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/Ç/g,"C").toUpperCase();
+const sorteio = arr => arr[Math.floor(Math.random()*arr.length)];
+
+// ================== FLUXO ==================
+document.querySelectorAll(".cartao").forEach(c => c.onclick = () => {
+  cen = CENARIOS[c.dataset.cen];
+  $("tituloEquipe").textContent = cen.nome + " — quem vai ajudar?";
+  mostrar("equipe");
+});
+document.querySelectorAll(".chip").forEach(ch => ch.onclick = () => {
+  jogadores = +ch.dataset.n;
+  document.querySelectorAll(".chip").forEach(x => x.classList.toggle("sel", x === ch));
+});
+$("btnTrocarCen").onclick = () => mostrar("cenario");
+$("btnPartir").onclick = comecar;
+$("btnDeNovo").onclick = comecar;
+$("btnMenu").onclick = () => mostrar("cenario");
+
+function comecar(){
+  const cats = Object.keys(PALAVRAS);
+  const cat = sorteio(cats);
+  palavra = normaliza(sorteio(PALAVRAS[cat]));
+  certas = new Set(); erradas = new Set(); fim = false; vez = 0;
+  montaCena(); montaTeclado(); desenhaPalavra(); atualizaHud();
+  $("narrador").textContent = cen.frases.inicio + "  (Dica: " + cat + ")";
+  $("btnDeNovo").classList.add("oculto");
+  mostrar("jogo");
+}
+
+// ================== CENA ==================
+function montaCena(){
+  const c = $("cena");
+  c.classList.remove("tremendo");
+  c.innerHTML = cen.svg +
+    `<div class="meta"  id="meta">${cen.meta}</div>` +
+    `<div class="ator"  id="ator">${cen.ator}</div>` +
+    `<div class="ameaca" id="ameaca" style="opacity:0">${cen.ameaca}</div>`;
+  pos($("meta"), cen.fim.x, cen.fim.y);
+  pos($("ator"), cen.inicio.x, cen.inicio.y);
+  pos($("ameaca"), cen.ameacaInicio.x, cen.ameacaInicio.y);
+}
+function pos(el, x, y){ el.style.left = x + "%"; el.style.bottom = y + "%"; }
+
+function progresso(){
+  const letras = [...new Set([...palavra].filter(ch => ch !== " "))];
+  const feitas = letras.filter(l => certas.has(l)).length;
+  return feitas / letras.length; // 0 a 1
+}
+
+function moveAtor(){
+  const p = progresso();
+  const x = cen.inicio.x + (cen.fim.x - cen.inicio.x) * p;
+  const y = cen.inicio.y + (cen.fim.y - cen.inicio.y) * p;
+  pos($("ator"), x, y);
+}
+
+function moveAmeaca(){
+  const t = erradas.size / MAX_ERROS; // 0 a 1
+  const alvoX = parseFloat($("ator").style.left);
+  const alvoY = parseFloat($("ator").style.bottom);
+  const x = cen.ameacaInicio.x + (alvoX - cen.ameacaInicio.x) * t;
+  const y = cen.ameacaInicio.y + (alvoY - cen.ameacaInicio.y) * t;
+  const a = $("ameaca");
+  a.style.opacity = 1;
+  a.style.fontSize = (1.6 + t * 1.2) + "rem"; // vai "crescendo" ao se aproximar
+  pos(a, x, y);
+}
+
+// ================== INTERFACE ==================
+function atualizaHud(){
+  const restam = MAX_ERROS - erradas.size;
+  $("vidas").textContent = "❤️".repeat(restam) + "🖤".repeat(erradas.size);
+  $("vez").textContent = jogadores > 1 && !fim ? "Vez do Jogador " + (vez+1) : "";
+}
+function desenhaPalavra(){
+  const cont = $("palavra"); cont.innerHTML = "";
+  for (const ch of palavra){
+    const d = document.createElement("div");
+    if (ch === " ") d.className = "letra espaco";
+    else {
+      d.className = "letra";
+      d.textContent = (certas.has(ch) || fim) ? ch : "";
+      if (fim && !certas.has(ch)) d.classList.add("revelada");
+    }
+    cont.appendChild(d);
+  }
+}
+function montaTeclado(){
+  const cont = $("teclado"); cont.innerHTML = "";
+  for (const l of "ABCDEFGHIJKLMNOPQRSTUVWXYZ"){
+    const b = document.createElement("button");
+    b.className = "tecla"; b.textContent = l;
+    b.onclick = () => tentar(l, b);
+    cont.appendChild(b);
+  }
+}
+
+// ================== LÓGICA ==================
+function tentar(letra, botao){
+  if (fim || certas.has(letra) || erradas.has(letra)) return;
+  if (palavra.includes(letra)){
+    certas.add(letra);
+    botao.classList.add("certa"); botao.disabled = true;
+    desenhaPalavra(); moveAtor();
+    $("narrador").textContent = sorteio(cen.frases.acerto);
+    if ([...palavra].every(ch => ch === " " || certas.has(ch))) return vencer();
+  } else {
+    erradas.add(letra);
+    botao.classList.add("errada"); botao.disabled = true;
+    $("cena").classList.remove("tremendo"); void $("cena").offsetWidth;
+    $("cena").classList.add("tremendo");
+    moveAmeaca();
+    $("narrador").textContent = sorteio(cen.frases.erro);
+    if (erradas.size >= MAX_ERROS) return perder();
+  }
+  vez = (vez + 1) % jogadores;
+  atualizaHud();
+}
+
+function vencer(){
+  fim = true;
+  $("ator").classList.add("vitoria");
+  $("ameaca").style.opacity = 0;
+  $("narrador").textContent = cen.frases.vitoria;
+  encerra();
+}
+function perder(){
+  fim = true;
+  $("ator").classList.add("caindo");
+  $("narrador").textContent = cen.frases.derrota + "  A palavra era: " + palavra;
+  desenhaPalavra();
+  encerra();
+}
+function encerra(){
+  atualizaHud();
+  document.querySelectorAll(".tecla").forEach(b => b.disabled = true);
+  $("btnDeNovo").classList.remove("oculto");
+}
+
+// teclado físico
+document.addEventListener("keydown", e => {
+  if (telas.jogo.classList.contains("oculto")) return;
+  const l = normaliza(e.key);
+  if (l.length === 1 && l >= "A" && l <= "Z"){
+    const b = [...document.querySelectorAll(".tecla")].find(x => x.textContent === l);
+    if (b) tentar(l, b);
+  }
+});
+</script>
+</body>
+</html>

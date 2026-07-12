@@ -1,32 +1,32 @@
 /* ══════════════════════════════════════════
-   ArcadeZone — Service Worker
-   Estratégia: Cache First para assets,
-   Network First para páginas de jogos.
+   ArcadeZone — Service Worker v2
+   Cache First para assets, Network First
+   para páginas de jogos.
 ══════════════════════════════════════════ */
 
-const CACHE_NAME = "arcadezone-v1";
+const CACHE_NAME = "arcadezone-v2";
+const BASE = "/portaldosjogos";
 
-// Arquivos do shell do portal (ficam sempre em cache)
+// Shell do portal — o que fica sempre em cache
 const SHELL_ASSETS = [
-  "/",
-  "/index.html",
-  "/manifest.json",
-  "https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Inter:wght@400;500;600&display=swap"
+  BASE + "/",
+  BASE + "/index.html",
+  BASE + "/manifest.json",
+  BASE + "/icons/icon-192.png",
+  BASE + "/icons/icon-512.png"
 ];
 
-/* ── Instalação: pré-cache do shell ── */
+/* ── Instalação ── */
 self.addEventListener("install", event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => {
-      return cache.addAll(SHELL_ASSETS).catch(err => {
-        console.warn("[SW] Falha ao cachear alguns assets:", err);
-      });
-    })
+    caches.open(CACHE_NAME).then(cache =>
+      cache.addAll(SHELL_ASSETS).catch(() => {})
+    )
   );
   self.skipWaiting();
 });
 
-/* ── Ativação: limpa caches antigos ── */
+/* ── Ativação: limpa caches velhos ── */
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys().then(keys =>
@@ -38,50 +38,43 @@ self.addEventListener("activate", event => {
   self.clients.claim();
 });
 
-/* ── Fetch: Cache First para assets estáticos,
-         Network First para o resto ── */
+/* ── Fetch ── */
 self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
 
-  // Ignora requisições de terceiros (AdSense, analytics)
+  // Deixa AdSense e analytics passarem sem interceptar
   if (
     url.hostname.includes("googlesyndication") ||
     url.hostname.includes("googletagmanager") ||
-    url.hostname.includes("google-analytics")
-  ) {
-    return; // deixa passar sem interceptar
-  }
+    url.hostname.includes("google-analytics") ||
+    url.hostname.includes("gstatic.com")
+  ) return;
 
   // Assets estáticos: Cache First
-  if (
-    event.request.destination === "style" ||
-    event.request.destination === "script" ||
-    event.request.destination === "font" ||
-    event.request.destination === "image"
-  ) {
+  const dest = event.request.destination;
+  if (dest === "style" || dest === "script" || dest === "font" || dest === "image") {
     event.respondWith(
       caches.match(event.request).then(cached => {
         if (cached) return cached;
-        return fetch(event.request).then(response => {
-          if (!response || response.status !== 200) return response;
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
-          return response;
-        });
+        return fetch(event.request).then(res => {
+          if (!res || res.status !== 200) return res;
+          caches.open(CACHE_NAME).then(c => c.put(event.request, res.clone()));
+          return res;
+        }).catch(() => {});
       })
     );
     return;
   }
 
-  // Páginas / jogos: Network First com fallback
+  // Páginas e jogos: Network First com fallback no cache
   event.respondWith(
     fetch(event.request)
-      .then(response => {
-        if (!response || response.status !== 200) return response;
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
-        return response;
+      .then(res => {
+        if (!res || res.status !== 200) return res;
+        caches.open(CACHE_NAME).then(c => c.put(event.request, res.clone()));
+        return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request)
+                  .then(cached => cached || caches.match(BASE + "/index.html")))
   );
 });

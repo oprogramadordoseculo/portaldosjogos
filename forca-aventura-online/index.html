@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1b2a4a">
+<title>Forca Aventura Online</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<!-- Firebase (versão "compat": mais simples para começar) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --noite:#1b2a4a; --painel:#24365c; --claro:#eef3ff;
+    --ouro:#ffd166; --perigo:#ef6461; --vida:#7bd88f;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{
+    font-family:'Nunito',sans-serif;background:var(--noite);color:var(--claro);
+    display:flex;justify-content:center;min-height:100vh;
+  }
+  .app{width:100%;max-width:520px;padding:14px 12px 20px;display:flex;flex-direction:column;gap:10px}
+  h1{font-family:'Fredoka',sans-serif;font-size:1.6rem;text-align:center;color:var(--ouro)}
+  h2{font-family:'Fredoka',sans-serif;font-size:1.2rem;text-align:center}
+  .sub{text-align:center;opacity:.8;font-size:.95rem}
+  .oculto{display:none !important}
+  .tela{display:flex;flex-direction:column;gap:13px;padding-top:6px;align-items:center}
+  .campo{
+    font-family:'Nunito',sans-serif;font-weight:800;font-size:1.15rem;
+    background:var(--painel);border:2px solid rgba(238,243,255,.3);
+    border-radius:12px;color:var(--claro);padding:11px 14px;
+    width:min(92%,300px);text-align:center;letter-spacing:1px;
+  }
+  .campo::placeholder{color:rgba(238,243,255,.4);letter-spacing:normal;font-weight:600}
+  .campo.codigo{text-transform:uppercase;letter-spacing:8px;font-size:1.5rem}
+  .botao{
+    font-family:'Fredoka',sans-serif;font-size:1.1rem;border:none;border-radius:14px;
+    padding:12px 22px;cursor:pointer;background:var(--ouro);color:#3a2c00;
+    box-shadow:0 4px 12px rgba(0,0,0,.3);
+  }
+  .botao:active{transform:scale(.96)}
+  .botao.fantasma{background:transparent;color:var(--claro);border:2px dashed rgba(238,243,255,.5);box-shadow:none}
+  .centro{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+  .codigoSala{
+    font-family:'Fredoka',sans-serif;font-size:2.4rem;letter-spacing:12px;
+    color:var(--ouro);background:var(--painel);border-radius:14px;padding:10px 8px 10px 20px;
+  }
+  .listaJog{display:flex;flex-direction:column;gap:6px;width:min(92%,300px)}
+  .jog{
+    background:var(--painel);border-radius:10px;padding:8px 14px;
+    display:flex;justify-content:space-between;font-weight:800;
+  }
+  .jog .voce{color:var(--ouro);font-size:.85rem}
+  .cartoes{display:flex;flex-direction:column;gap:9px;width:100%}
+  .cartao{
+    border:none;border-radius:14px;padding:12px;cursor:pointer;text-align:left;
+    color:var(--claro);font-family:'Nunito',sans-serif;
+    display:flex;align-items:center;gap:12px;box-shadow:0 4px 12px rgba(0,0,0,.3);
+  }
+  .cartao:active{transform:scale(.97)}
+  .cartao.sel{outline:3px solid var(--ouro)}
+  .cartao .icone{font-size:1.9rem}
+  .cartao b{font-family:'Fredoka',sans-serif;display:block}
+  .c-montanha{background:linear-gradient(135deg,#4a6fa5,#324b78)}
+  .c-pantano{background:linear-gradient(135deg,#3e6b4f,#28503a)}
+  .c-selva{background:linear-gradient(135deg,#2f7d5c,#1d5a40)}
+
+  .cena{position:relative;width:100%;height:210px;border-radius:16px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  .cena svg{position:absolute;inset:0;width:100%;height:100%}
+  .ator,.meta,.ameaca{position:absolute;transform:translate(-50%,50%);filter:drop-shadow(0 3px 3px rgba(0,0,0,.4))}
+  .ator{font-size:2rem;transition:left 1s ease,bottom 1s ease;z-index:3}
+  .meta{font-size:2rem;z-index:2}
+  .ameaca{font-size:1.9rem;transition:left 1s ease,bottom 1s ease,font-size .5s;z-index:2}
+  @keyframes tremer{0%,100%{margin-left:0}25%{margin-left:-6px}75%{margin-left:6px}}
+  .cena.tremendo{animation:tremer .35s ease 2}
+  @keyframes queda{to{transform:translate(-50%,50%) translateY(260px) rotate(160deg);opacity:.1}}
+  .ator.caindo{animation:queda 1.4s ease-in forwards}
+  @keyframes festa{0%,100%{transform:translate(-50%,50%) scale(1)}50%{transform:translate(-50%,50%) scale(1.35) rotate(-8deg)}}
+  .ator.vitoria{animation:festa .7s ease 3}
+
+  .hud{display:flex;justify-content:space-between;align-items:center;font-size:.98rem;width:100%}
+  .vez{color:var(--ouro);font-weight:800}
+  .narrador{
+    background:var(--painel);border-radius:12px;padding:8px 12px;text-align:center;
+    font-size:.95rem;min-height:2.3rem;display:flex;align-items:center;justify-content:center;width:100%;
+  }
+  .palavra{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;min-height:44px}
+  .letra{
+    width:28px;height:38px;border-bottom:3px solid var(--claro);
+    display:flex;align-items:flex-end;justify-content:center;
+    font-size:1.4rem;font-weight:800;color:var(--ouro);padding-bottom:2px;
+  }
+  .letra.espaco{border-bottom:none;width:13px}
+  .letra.revelada{color:var(--perigo)}
+  .teclado{display:grid;grid-template-columns:repeat(9,1fr);gap:5px;width:100%}
+  .teclado.bloqueado{opacity:.45;pointer-events:none}
+  .tecla{
+    font-family:'Nunito',sans-serif;font-weight:800;font-size:1rem;
+    background:var(--painel);border:none;border-radius:8px;color:var(--claro);
+    padding:9px 0;cursor:pointer;
+  }
+  .tecla.certa{background:var(--vida);color:#0c2b14}
+  .tecla.errada{background:rgba(239,100,97,.25);color:var(--perigo);opacity:.6}
+  .tecla:disabled{cursor:default}
+  .alerta{background:rgba(239,100,97,.18);border:1.5px solid var(--perigo);border-radius:12px;padding:12px;text-align:center;font-size:.95rem}
+</style>
+<link rel="manifest" href="manifest.json">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
+</head>
+<body>
+<div class="app">
+  <h1>🏔️ Forca Aventura <span style="color:var(--vida)">Online</span></h1>
+
+  <!-- ===== CONFIG AUSENTE ===== -->
+  <section id="telaConfig" class="tela oculto">
+    <div class="alerta">
+      ⚠️ <b>Falta configurar o Firebase!</b><br><br>
+      Abra este arquivo num editor, procure por <b>COLE_AQUI</b> no início do código
+      e cole os dados do seu projeto Firebase.<br><br>
+      O passo a passo completo está no arquivo <b>guia-firebase.md</b>.
+    </div>
+  </section>
+
+  <!-- ===== ENTRADA ===== -->
+  <section id="telaEntrada" class="tela">
+    <p class="sub">Jogue com amigos, cada um no seu celular!<br>Ajudem juntos o aventureiro a chegar ao objetivo.</p>
+    <input class="campo" id="nome" maxlength="12" placeholder="seu nome ou apelido">
+    <button class="botao" id="btnCriar">🏕️ Criar sala</button>
+    <p class="sub">— ou entre numa sala existente —</p>
+    <input class="campo codigo" id="codigoEntrada" maxlength="4" placeholder="CÓDIGO">
+    <button class="botao fantasma" id="btnEntrar">Entrar na sala</button>
+    <p class="sub" id="erroEntrada" style="color:var(--perigo)"></p>
+  </section>
+
+  <!-- ===== SALA DE ESPERA ===== -->
+  <section id="telaSala" class="tela oculto">
+    <h2>Sala criada! Chame os amigos:</h2>
+    <div class="codigoSala" id="codigoSala">----</div>
+    <p class="sub">Quem entrar aparece aqui embaixo 👇</p>
+    <div class="listaJog" id="listaJog"></div>
+    <div id="areaAnfitriao" class="tela oculto" style="width:100%">
+      <h2>Escolha o cenário:</h2>
+      <div class="cartoes">
+        <button class="cartao c-montanha" data-cen="montanha"><span class="icone">🏔️</span><span><b>Topo da Montanha</b><span>Escale até a bandeira</span></span></button>
+        <button class="cartao c-pantano" data-cen="pantano"><span class="icone">🐊</span><span><b>Pântano dos Jacarés</b><span>Atravesse pelas pedras</span></span></button>
+        <button class="cartao c-selva" data-cen="selva"><span class="icone">🌴</span><span><b>Selva Perdida</b><span>Encontre o templo</span></span></button>
+      </div>
+      <button class="botao" id="btnIniciar">🎒 Começar aventura!</button>
+    </div>
+    <p class="sub" id="msgEspera">Aguardando o anfitrião iniciar…</p>
+  </section>
+
+  <!-- ===== JOGO ===== -->
+  <section id="telaJogo" class="tela oculto">
+    <div class="hud">
+      <span id="vidas"></span>
+      <span class="vez" id="vez"></span>
+    </div>
+    <div class="cena" id="cena"></div>
+    <div class="narrador" id="narrador"></div>
+    <div class="palavra" id="palavra"></div>
+    <div class="teclado" id="teclado"></div>
+    <div class="centro">
+      <button class="botao oculto" id="btnDeNovo">🔄 Nova aventura</button>
+      <button class="botao fantasma" id="btnSair">🚪 Sair da sala</button>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ================================================================
+   CONFIGURAÇÃO DO FIREBASE  →  siga o guia-firebase.md
+   Cole abaixo o objeto que o Firebase te dá (Configuração do SDK)
+   ================================================================ */
+const firebaseConfig = {
+  apiKey: "COLE_AQUI",
+  authDomain: "COLE_AQUI",
+  databaseURL: "COLE_AQUI",   // ← importante! termina com .firebasedatabase.app
+  projectId: "COLE_AQUI",
+  storageBucket: "COLE_AQUI",
+  messagingSenderId: "COLE_AQUI",
+  appId: "COLE_AQUI"
+};
+/* ================================================================ */
+
+// ================== CENÁRIOS ==================
+const CENARIOS = {
+  montanha: {
+    nome:"Topo da Montanha", ator:"🧗", meta:"🚩", ameaca:"🪨",
+    inicio:{x:10,y:8}, fim:{x:86,y:70}, ameacaInicio:{x:92,y:92},
+    svg:`<svg viewBox="0 0 100 60" preserveAspectRatio="none"><defs><linearGradient id="cM" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fb8de"/><stop offset="1" stop-color="#dbe9f4"/></linearGradient></defs><rect width="100" height="60" fill="url(#cM)"/><circle cx="14" cy="10" r="5" fill="#fff3c4"/><polygon points="0,60 55,60 30,25 18,38 10,32" fill="#5d7c9e"/><polygon points="20,60 100,60 92,14 72,34 60,28 44,44" fill="#41618c"/><polygon points="92,14 87,23 97,23" fill="#f4f9ff"/><ellipse cx="35" cy="8" rx="8" ry="2.4" fill="#fff" opacity=".8"/></svg>`,
+    frases:{
+      inicio:"A escalada começou! Cada letra certa é um passo para o alto.",
+      acerto:["Apoio firme na rocha! 🧗","Subiu mais um trecho!","A trilha abriu, avante!"],
+      erro:["Uma pedra despencou! 🪨","A avalanche se aproxima!","Ele escorregou!"],
+      vitoria:"🎉 Bandeira fincada no topo! A equipe venceu a montanha!",
+      derrota:"💥 A avalanche o alcançou… A montanha venceu desta vez."
+    }
+  },
+  pantano: {
+    nome:"Pântano dos Jacarés", ator:"🚶", meta:"🏕️", ameaca:"🐊",
+    inicio:{x:8,y:34}, fim:{x:90,y:34}, ameacaInicio:{x:96,y:12},
+    svg:`<svg viewBox="0 0 100 60" preserveAspectRatio="none"><defs><linearGradient id="cP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8c98a"/><stop offset="1" stop-color="#e4eec9"/></linearGradient></defs><rect width="100" height="60" fill="url(#cP)"/><rect y="38" width="100" height="22" fill="#3d6647"/><ellipse cx="20" cy="44" rx="6" ry="1.8" fill="#6fa578"/><ellipse cx="38" cy="47" rx="6" ry="1.8" fill="#6fa578"/><ellipse cx="56" cy="44" rx="6" ry="1.8" fill="#6fa578"/><ellipse cx="74" cy="47" rx="6" ry="1.8" fill="#6fa578"/><path d="M6 38 q2 -8 4 0 M10 38 q2 -10 4 0 M90 38 q2 -9 4 0" stroke="#2c4a34" stroke-width="1.4" fill="none"/></svg>`,
+    frases:{
+      inicio:"Primeira pedra do pântano. A água está quieta demais…",
+      acerto:["Pulo certeiro! 🪷","A pedra aguentou, avante!","Mais um passo seguro!"],
+      erro:["Um jacaré apareceu! 🐊","O jacaré nadou para mais perto!","Olhos surgiram na água…"],
+      vitoria:"🎉 Chegou ao acampamento na outra margem!",
+      derrota:"🐊 SPLASH! O jacaré foi mais rápido…"
+    }
+  },
+  selva: {
+    nome:"Selva Perdida", ator:"🚶", meta:"⛩️", ameaca:"🐆",
+    inicio:{x:8,y:14}, fim:{x:90,y:14}, ameacaInicio:{x:96,y:60},
+    svg:`<svg viewBox="0 0 100 60" preserveAspectRatio="none"><defs><linearGradient id="cS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f4d38"/><stop offset="1" stop-color="#3f7d54"/></linearGradient></defs><rect width="100" height="60" fill="url(#cS)"/><rect y="50" width="100" height="10" fill="#2b4a2f"/><rect x="12" y="12" width="3.4" height="40" fill="#5a4632"/><circle cx="13.6" cy="10" r="8" fill="#2e6b45"/><rect x="40" y="6" width="3.8" height="46" fill="#4e3c2a"/><circle cx="41.8" cy="5" r="9" fill="#357a4e"/><rect x="66" y="14" width="3.2" height="38" fill="#5a4632"/><circle cx="67.6" cy="12" r="7.5" fill="#2e6b45"/></svg>`,
+    frases:{
+      inicio:"A selva fechou atrás dele. Há um templo perdido adiante…",
+      acerto:["Abriu caminho no matagal! 🌿","Achou uma trilha antiga!","Bom sinal, siga em frente!"],
+      erro:["Um rugido ecoou… 🐆","A onça está mais perto!","Olhos amarelos nas sombras…"],
+      vitoria:"🎉 O templo! A selva revelou seu segredo!",
+      derrota:"🐆 A onça saltou das sombras…"
+    }
+  }
+};
+
+const PALAVRAS = {
+  "Aventura":["EXPEDICAO","TRAVESSIA","BUSSOLA","HORIZONTE","MOCHILA","ACAMPAMENTO","TRILHA","LANTERNA","MAPA DO TESOURO"],
+  "Natureza":["CACHOEIRA","TEMPESTADE","PENHASCO","NEBLINA","VULCAO","ORVALHO","RELAMPAGO","FLORESTA"],
+  "Animais":["CAPIVARA","TAMANDUA","JAGUATIRICA","SUCURI","GAVIAO","TUCANO","QUATI","ARIRANHA"],
+  "Mente & Emoções":["CORAGEM","SUPERACAO","CONFIANCA","PERSISTENCIA","ESPERANCA","INSTINTO","SABEDORIA","EQUILIBRIO"],
+  "Filosofia":["DESTINO","LIBERDADE","VIRTUDE","JORNADA","PROPOSITO","OBSTACULO","VONTADE","EXISTENCIA","CAMINHO"]
+};
+const MAX_ERROS = 7;
+
+// ================== FERRAMENTAS ==================
+const $ = id => document.getElementById(id);
+const telas = {config:$("telaConfig"), entrada:$("telaEntrada"), sala:$("telaSala"), jogo:$("telaJogo")};
+const mostrar = n => Object.entries(telas).forEach(([k,el]) => el.classList.toggle("oculto", k!==n));
+const normaliza = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/Ç/g,"C").toUpperCase();
+const sorteio = arr => arr[Math.floor(Math.random()*arr.length)];
+function pos(el,x,y){ el.style.left=x+"%"; el.style.bottom=y+"%"; }
+
+// identidade simples deste aparelho
+let meuId = localStorage.getItem("aventuraId");
+if (!meuId){ meuId = "j" + Math.random().toString(36).slice(2,10); localStorage.setItem("aventuraId", meuId); }
+
+// ================== FIREBASE ==================
+let db = null, refSala = null, codigo = "", souAnfitriao = false, estado = null, cenSelecionado = "montanha";
+
+if (firebaseConfig.apiKey === "COLE_AQUI"){
+  mostrar("config");
+} else {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+  mostrar("entrada");
+}
+
+function novoCodigo(){
+  const letras = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // sem I e O p/ não confundir
+  return Array.from({length:4}, () => letras[Math.floor(Math.random()*letras.length)]).join("");
+}
+
+// ---------- criar sala ----------
+$("btnCriar").onclick = async () => {
+  const nome = $("nome").value.trim() || "Aventureiro";
+  codigo = novoCodigo();
+  souAnfitriao = true;
+  refSala = db.ref("salas/" + codigo);
+  await refSala.set({
+    status: "esperando",
+    anfitriao: meuId,
+    criadaEm: Date.now(),
+    jogadores: { [meuId]: { nome, ordem: Date.now() } }
+  });
+  refSala.child("jogadores/" + meuId).onDisconnect().remove();
+  escutarSala();
+};
+
+// ---------- entrar em sala ----------
+$("btnEntrar").onclick = async () => {
+  const nome = $("nome").value.trim() || "Aventureiro";
+  const cod = normaliza($("codigoEntrada").value.trim());
+  if (cod.length !== 4){ $("erroEntrada").textContent = "O código tem 4 letras!"; return; }
+  const teste = await db.ref("salas/" + cod).get();
+  if (!teste.exists()){ $("erroEntrada").textContent = "Sala não encontrada. Confira o código!"; return; }
+  codigo = cod; souAnfitriao = false;
+  refSala = db.ref("salas/" + codigo);
+  await refSala.child("jogadores/" + meuId).set({ nome, ordem: Date.now() });
+  refSala.child("jogadores/" + meuId).onDisconnect().remove();
+  escutarSala();
+};
+
+// ---------- escutar tudo da sala ----------
+function escutarSala(){
+  refSala.on("value", snap => {
+    estado = snap.val();
+    if (!estado){ alert("A sala foi encerrada."); location.reload(); return; }
+    render();
+  });
+}
+
+// ---------- anfitrião: escolher cenário e iniciar ----------
+document.querySelectorAll(".cartao").forEach(c => c.onclick = () => {
+  cenSelecionado = c.dataset.cen;
+  document.querySelectorAll(".cartao").forEach(x => x.classList.toggle("sel", x===c));
+});
+$("btnIniciar").onclick = iniciarPartida;
+$("btnDeNovo").onclick = iniciarPartida;
+
+function iniciarPartida(){
+  if (!souAnfitriao) return;
+  const cat = sorteio(Object.keys(PALAVRAS));
+  refSala.update({
+    status: "jogando",
+    cenario: cenSelecionado,
+    categoria: cat,
+    palavra: normaliza(sorteio(PALAVRAS[cat])),
+    certas: "", erradas: "", jogadas: 0,
+    ultimoEvento: ""
+  });
+}
+
+$("btnSair").onclick = async () => {
+  await refSala.child("jogadores/" + meuId).remove();
+  refSala.off();
+  location.reload();
+};
+
+// ================== TENTATIVA (a jogada) ==================
+function ordemJogadores(){
+  return Object.entries(estado.jogadores || {})
+    .sort((a,b) => a[1].ordem - b[1].ordem)
+    .map(([id,info]) => ({id, nome: info.nome}));
+}
+function jogadorDaVez(){
+  const ordem = ordemJogadores();
+  return ordem.length ? ordem[(estado.jogadas || 0) % ordem.length] : null;
+}
+
+function tentar(letra){
+  if (!estado || estado.status !== "jogando") return;
+  const vez = jogadorDaVez();
+  if (!vez || vez.id !== meuId) return;           // não é sua vez!
+  if ((estado.certas + estado.erradas).includes(letra)) return;
+
+  const cen = CENARIOS[estado.cenario];
+  const upd = { jogadas: (estado.jogadas || 0) + 1 };
+  if (estado.palavra.includes(letra)){
+    upd.certas = estado.certas + letra;
+    upd.ultimoEvento = sorteio(cen.frases.acerto);
+    const todas = [...estado.palavra].every(ch => ch===" " || upd.certas.includes(ch));
+    if (todas){ upd.status = "vitoria"; upd.ultimoEvento = cen.frases.vitoria; }
+  } else {
+    upd.erradas = estado.erradas + letra;
+    upd.ultimoEvento = sorteio(cen.frases.erro);
+    if (upd.erradas.length >= MAX_ERROS){ upd.status = "derrota"; upd.ultimoEvento = cen.frases.derrota; }
+  }
+  refSala.update(upd);
+}
+
+// ================== RENDERIZAÇÃO ==================
+let cenaMontadaPara = "";
+function render(){
+  if (estado.status === "esperando"){
+    mostrar("sala");
+    $("codigoSala").textContent = codigo;
+    const lista = $("listaJog"); lista.innerHTML = "";
+    ordemJogadores().forEach(j => {
+      const d = document.createElement("div");
+      d.className = "jog";
+      d.innerHTML = `<span>🎒 ${j.nome}</span>` + (j.id===meuId ? `<span class="voce">você</span>` : "");
+      lista.appendChild(d);
+    });
+    $("areaAnfitriao").classList.toggle("oculto", !souAnfitriao);
+    $("msgEspera").classList.toggle("oculto", souAnfitriao);
+    cenaMontadaPara = "";
+    return;
+  }
+
+  // jogando / vitoria / derrota
+  mostrar("jogo");
+  const cen = CENARIOS[estado.cenario];
+  const chave = estado.cenario + "|" + estado.palavra;
+  if (cenaMontadaPara !== chave){
+    $("cena").innerHTML = cen.svg +
+      `<div class="meta" id="meta">${cen.meta}</div>` +
+      `<div class="ator" id="ator">${cen.ator}</div>` +
+      `<div class="ameaca" id="ameaca" style="opacity:0">${cen.ameaca}</div>`;
+    pos($("meta"), cen.fim.x, cen.fim.y);
+    pos($("ator"), cen.inicio.x, cen.inicio.y);
+    pos($("ameaca"), cen.ameacaInicio.x, cen.ameacaInicio.y);
+    montaTeclado();
+    cenaMontadaPara = chave;
+  }
+
+  // ator avança conforme letras descobertas
+  const letras = [...new Set([...estado.palavra].filter(ch => ch!==" "))];
+  const p = letras.filter(l => estado.certas.includes(l)).length / letras.length;
+  pos($("ator"), cen.inicio.x + (cen.fim.x-cen.inicio.x)*p, cen.inicio.y + (cen.fim.y-cen.inicio.y)*p);
+
+  // ameaça se aproxima conforme erros
+  const nErros = estado.erradas.length;
+  if (nErros > 0){
+    const t = nErros / MAX_ERROS;
+    const a = $("ameaca");
+    a.style.opacity = 1;
+    a.style.fontSize = (1.6 + t*1.2) + "rem";
+    const ax = parseFloat($("ator").style.left), ay = parseFloat($("ator").style.bottom);
+    pos(a, cen.ameacaInicio.x + (ax-cen.ameacaInicio.x)*t, cen.ameacaInicio.y + (ay-cen.ameacaInicio.y)*t);
+  }
+
+  // HUD, narrador, palavra
+  $("vidas").textContent = "❤️".repeat(MAX_ERROS-nErros) + "🖤".repeat(nErros);
+  $("narrador").textContent = (estado.ultimoEvento || cen.frases.inicio) +
+    (estado.status==="jogando" ? "  (Dica: " + estado.categoria + ")" :
+     estado.status==="derrota" ? "  A palavra era: " + estado.palavra : "");
+
+  const fim = estado.status !== "jogando";
+  const cont = $("palavra"); cont.innerHTML = "";
+  for (const ch of estado.palavra){
+    const d = document.createElement("div");
+    if (ch===" ") d.className = "letra espaco";
+    else {
+      d.className = "letra";
+      d.textContent = (estado.certas.includes(ch) || fim) ? ch : "";
+      if (fim && !estado.certas.includes(ch)) d.classList.add("revelada");
+    }
+    cont.appendChild(d);
+  }
+
+  // teclado: cores + trava fora da sua vez
+  const vez = jogadorDaVez();
+  document.querySelectorAll(".tecla").forEach(b => {
+    const l = b.textContent;
+    b.classList.toggle("certa", estado.certas.includes(l));
+    b.classList.toggle("errada", estado.erradas.includes(l));
+    b.disabled = fim || (estado.certas+estado.erradas).includes(l);
+  });
+  $("teclado").classList.toggle("bloqueado", fim || !vez || vez.id !== meuId);
+  $("vez").textContent = fim ? "" :
+    (vez && vez.id === meuId ? "✨ Sua vez!" : "Vez de " + (vez ? vez.nome : "…"));
+
+  // fim de jogo
+  if (estado.status === "vitoria"){ $("ator").classList.add("vitoria"); $("ameaca").style.opacity = 0; }
+  if (estado.status === "derrota"){ $("ator").classList.add("caindo"); }
+  $("btnDeNovo").classList.toggle("oculto", !(fim && souAnfitriao));
+}
+
+function montaTeclado(){
+  const cont = $("teclado"); cont.innerHTML = "";
+  for (const l of "ABCDEFGHIJKLMNOPQRSTUVWXYZ"){
+    const b = document.createElement("button");
+    b.className = "tecla"; b.textContent = l;
+    b.onclick = () => tentar(l);
+    cont.appendChild(b);
+  }
+}
+</script>
+</body>
+</html>
