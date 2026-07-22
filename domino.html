@@ -255,6 +255,33 @@
   #mao .peca.jogavel:active { transform: translateY(-6px); }
   #mao .peca.bloqueada { opacity: .45; }
 
+  /* ---------- Escolha das peças (modo bot) ---------- */
+  #telaEscolha { padding: 10px 14px 30px; max-width: 480px; margin: 0 auto; text-align: center; }
+  #mesaEscolha {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    justify-content: center;
+    margin: 10px 0;
+    padding: 12px 8px;
+    border-radius: 14px;
+    background: var(--madeira-clara);
+    box-shadow: inset 0 4px 14px var(--sombra);
+  }
+  .pecaFechada {
+    width: 34px; height: 66px;
+    border-radius: 6px;
+    cursor: pointer;
+    background: repeating-linear-gradient(45deg, #6B4A2F 0 6px, #523826 6px 12px);
+    box-shadow: 0 2px 4px var(--sombra), inset 0 0 0 2px rgba(232,163,61,.3);
+    transition: transform .12s;
+  }
+  .pecaFechada:active { transform: translateY(-5px); }
+  #minhasEscolhidas {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    justify-content: center;
+    min-height: 72px;
+    margin-top: 6px;
+  }
+
   .controles {
     display: flex;
     justify-content: center;
@@ -324,6 +351,12 @@
       <option value="medio" selected>Médio — o Filósofo</option>
       <option value="dificil">Difícil — o Sábio</option>
     </select>
+    <label for="selEscolha">Distribuição das peças</label>
+    <select id="selEscolha">
+      <option value="sorteio" selected>Sortear automaticamente</option>
+      <option value="escolher">Eu escolho minhas peças na mesa</option>
+    </select>
+    <p style="font-size:.75rem; opacity:.7; margin:10px 0 0">🔎 Jogo justo: o Filósofo vê apenas as próprias peças e a mesa — nunca as suas.</p>
     <button class="largo" id="btnJogarBot">Jogar contra o Filósofo</button>
   </div>
 
@@ -332,6 +365,11 @@
     <p>Crie uma sala e compartilhe o código com quem estiver em qualquer lugar. Partidas valem pontos até 100!</p>
     <label for="inputNome">Seu nome</label>
     <input id="inputNome" maxlength="14" placeholder="Como te chamam no boteco?">
+    <label for="selEscolhaOnline">Distribuição das peças</label>
+    <select id="selEscolhaOnline">
+      <option value="sorteio" selected>Sortear automaticamente</option>
+      <option value="escolher">Cada um escolhe suas peças na mesa</option>
+    </select>
     <button class="largo" id="btnCriar1v1">Criar sala — 1 contra 1</button>
     <button class="largo" id="btnCriar2v2">Criar sala — Dupla (4 jogadores)</button>
     <label for="inputCodigo" style="margin-top:14px">Ou entre numa sala existente</label>
@@ -342,6 +380,15 @@
   <div style="text-align:center">
     <button class="discreto" id="btnVoltarSala" style="display:none"></button>
   </div>
+</div>
+
+<!-- ==================== TELA: ESCOLHER PEÇAS ==================== -->
+<div id="telaEscolha" class="tela">
+  <p style="font-size:.9rem; padding:0 16px">As peças estão viradas na mesa. Toque em <b>7</b> para pegar as suas — como no dominó de verdade!</p>
+  <p id="contadorEscolha" style="color:var(--ambar); font-weight:700"></p>
+  <div id="mesaEscolha"></div>
+  <div id="minhasEscolhidas"></div>
+  <button class="discreto" id="btnCancelarEscolha">Cancelar e voltar ao menu</button>
 </div>
 
 <!-- ==================== TELA: SALA DE ESPERA ==================== -->
@@ -420,7 +467,7 @@
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyASKYxCMF3P_ByCy0MId22M2ciUFx6lYc8",
   authDomain: "portaldosjogosweb.firebaseapp.com",
-  databaseURL: "https://portaldosjogosweb-default-rtdb.firebaseio.com/",
+  databaseURL: "https://portaldosjogosweb-default-rtdb.firebaseio.com",
   projectId: "portaldosjogosweb",
   storageBucket: "portaldosjogosweb.firebasestorage.app",
   messagingSenderId: "963834935875",
@@ -473,39 +520,43 @@ function encaixa(peca, cadeia) {
 
 function somaPips(mao) { return mao.reduce((s, p) => s + p[0] + p[1], 0); }
 
-// distribui as peças e já coloca a peça de abertura na mesa
-// (maior carroça abre; sem carroças, a peça de maior soma)
-function distribuir(nJogadores, comDorme) {
-  const pecas = embaralhar(criarPecas());
-  const maos = [];
-  for (let i = 0; i < nJogadores; i++) maos.push(pecas.splice(0, 7));
-  const dorme = comDorme ? pecas : [];
-
+// monta a rodada a partir de mãos já definidas e coloca a
+// peça de abertura na mesa (maior carroça abre; sem carroças,
+// a peça de maior soma)
+function montarJogo(maos, dorme) {
+  const n = maos.length;
   let quem = -1, idx = -1;
   for (let v = 6; v >= 0 && quem < 0; v--) {
-    for (let j = 0; j < nJogadores; j++) {
+    for (let j = 0; j < n; j++) {
       const k = maos[j].findIndex(p => p[0] === v && p[1] === v);
       if (k >= 0) { quem = j; idx = k; break; }
     }
   }
-  if (quem < 0) { // ninguém tem carroça (só é possível no 1x1)
+  if (quem < 0) { // ninguém tem carroça
     let maior = -1;
-    for (let j = 0; j < nJogadores; j++) {
+    for (let j = 0; j < n; j++) {
       maos[j].forEach((p, k) => {
         if (p[0] + p[1] > maior) { maior = p[0] + p[1]; quem = j; idx = k; }
       });
     }
   }
   const abertura = maos[quem].splice(idx, 1)[0];
-
   return {
     maos, dorme,
     cadeia: [abertura],
-    vez: (quem + 1) % nJogadores,
+    vez: (quem + 1) % n,
     abriu: quem,
     passes: 0,
     fim: null
   };
+}
+
+// distribuição automática (sorteio)
+function distribuir(nJogadores, comDorme) {
+  const pecas = embaralhar(criarPecas());
+  const maos = [];
+  for (let i = 0; i < nJogadores; i++) maos.push(pecas.splice(0, 7));
+  return montarJogo(maos, comDorme ? pecas : []);
 }
 
 // coloca uma peça na cadeia, orientada corretamente
@@ -616,25 +667,35 @@ function fecharModais() {
 const bot = {
   jogo: null,
   dificuldade: 'medio',
-  pontos: [0, 0], // [você, bot]
-  pendente: null  // peça aguardando escolha de ponta
+  modoEscolha: false, // true = jogador escolhe as peças na mesa
+  pontos: [0, 0],     // [você, bot]
+  pendente: null      // peça aguardando escolha de ponta
 };
 
 function nomeBot() { return NOMES_BOT[bot.dificuldade]; }
 
 function iniciarBot() {
   bot.dificuldade = document.getElementById('selDificuldade').value;
-  try { localStorage.setItem('dominoDif', bot.dificuldade); } catch (e) {}
+  bot.modoEscolha = document.getElementById('selEscolha').value === 'escolher';
+  try {
+    localStorage.setItem('dominoDif', bot.dificuldade);
+    localStorage.setItem('dominoEscolha', bot.modoEscolha ? 'escolher' : 'sorteio');
+  } catch (e) {}
   bot.pontos = [0, 0];
   modoAtual = 'bot';
   document.getElementById('filosofoArea').style.display = 'flex';
-  mostrarTela('telaJogo');
   novaRodadaBot();
 }
 
 function novaRodadaBot() {
   fecharModais();
+  if (bot.modoEscolha) { iniciarEscolha(); return; }
   bot.jogo = distribuir(2, true); // assento 0 = você, 1 = bot
+  mostrarTela('telaJogo');
+  comecarRodadaBot();
+}
+
+function comecarRodadaBot() {
   if (bot.jogo.abriu === 1) falar(CITACOES[Math.floor(Math.random() * CITACOES.length)]);
   renderBot(bot.jogo.cadeia.length - 1);
   if (bot.jogo.vez === 1) {
@@ -643,6 +704,49 @@ function novaRodadaBot() {
   } else {
     setStatus('Sua vez! Toque numa peça destacada.');
   }
+}
+
+/* ---------- escolha das peças na mesa (modo bot) ----------
+   As 28 peças ficam viradas para baixo, já embaralhadas.
+   O jogador toca em 7 para pegar as suas; o Filósofo pega 7
+   do que sobrou (sem olhar!) e o resto vira o dorme. */
+const escolha = { pilha: [], minhas: [] };
+
+function iniciarEscolha() {
+  escolha.pilha = embaralhar(criarPecas());
+  escolha.minhas = [];
+  mostrarTela('telaEscolha');
+  renderEscolha();
+}
+
+function renderEscolha() {
+  document.getElementById('contadorEscolha').textContent =
+    `${escolha.minhas.length} de 7 peças escolhidas`;
+  const mesaEl = document.getElementById('mesaEscolha');
+  mesaEl.innerHTML = '';
+  escolha.pilha.forEach((p, i) => {
+    const el = document.createElement('div');
+    el.className = 'pecaFechada';
+    el.addEventListener('click', () => pegarPeca(i));
+    mesaEl.appendChild(el);
+  });
+  document.getElementById('minhasEscolhidas').innerHTML =
+    escolha.minhas.map(p => pecaHTML(p, true, 'nova')).join('');
+}
+
+function pegarPeca(i) {
+  if (escolha.minhas.length >= 7) return;
+  escolha.minhas.push(escolha.pilha.splice(i, 1)[0]);
+  renderEscolha();
+  if (escolha.minhas.length === 7) setTimeout(concluirEscolha, 700);
+}
+
+function concluirEscolha() {
+  const maoBot = escolha.pilha.splice(0, 7); // o bot pega às cegas
+  bot.jogo = montarJogo([escolha.minhas, maoBot], escolha.pilha);
+  escolha.pilha = []; escolha.minhas = [];
+  mostrarTela('telaJogo');
+  comecarRodadaBot();
 }
 
 function renderBot(novaIdx = -1) {
@@ -864,10 +968,13 @@ function criarSala(modo) {
 
   meuId = gerarId();
   const codigo = gerarCodigo();
+  const escolhaPecas = document.getElementById('selEscolhaOnline').value === 'escolher';
+  try { localStorage.setItem('dominoEscolhaOnline', escolhaPecas ? 'escolher' : 'sorteio'); } catch (e) {}
   const dados = {
     modo,
     estado: 'aguardando',
     criadoEm: firebase.database.ServerValue.TIMESTAMP,
+    escolhaPecas,
     jogadores: { 0: { nome, id: meuId } },
     pontos: [0, 0]
   };
@@ -886,34 +993,43 @@ function entrarSala() {
 
   meuId = gerarId();
   const ref = db.ref('salas/' + codigo);
-  // transação evita que duas pessoas peguem o mesmo assento
-  ref.transaction(s => {
-    if (s === null) return;                 // sala não existe
-    if (s.estado !== 'aguardando') return;  // partida já começou
-    const max = maxJogadores(s.modo);
-    s.jogadores = s.jogadores || {};
-    for (let i = 0; i < max; i++) {
-      if (!s.jogadores[i]) {
-        s.jogadores[i] = { nome, id: meuId };
-        return s;
-      }
-    }
-    return; // sala cheia
+
+  // 1º passo: busca a sala direto no servidor
+  ref.get().then(snap => {
+    const s = snap.val();
+    if (!s) { alert('Sala não encontrada. Confira o código.'); return; }
+    if (s.estado !== 'aguardando') { alert('Essa partida já começou.'); return; }
+    tentarAssento(ref, s, nome, codigo, 0);
+  }).catch(err => alert('Erro ao buscar a sala: ' + err.message));
+}
+
+// 2º passo: reserva um assento livre (a transação no assento
+// individual evita que duas pessoas peguem o mesmo lugar)
+function tentarAssento(ref, s, nome, codigo, aPartirDe) {
+  const max = maxJogadores(s.modo);
+  let alvo = -1;
+  for (let i = aPartirDe; i < max; i++) {
+    if (!(s.jogadores || {})[i]) { alvo = i; break; }
+  }
+  if (alvo < 0) { alert('A sala está cheia.'); return; }
+
+  ref.child('jogadores/' + alvo).transaction(atual => {
+    if (atual === null) return { nome, id: meuId }; // livre: é meu!
+    return; // ocupado: aborta e tentamos o próximo
   }).then(result => {
-    const s = result.snapshot ? result.snapshot.val() : null;
-    if (!result.committed || !s) {
-      alert('Não foi possível entrar: sala inexistente, cheia ou já em jogo.');
-      return;
+    if (result.committed) {
+      conectarNaSala(codigo, alvo);
+    } else {
+      // alguém foi mais rápido neste assento: relê e tenta o próximo
+      ref.get().then(snap2 => {
+        const s2 = snap2.val();
+        if (!s2 || s2.estado !== 'aguardando') {
+          alert('Não foi possível entrar na sala.');
+          return;
+        }
+        tentarAssento(ref, s2, nome, codigo, alvo + 1);
+      });
     }
-    let assento = -1;
-    Object.keys(s.jogadores || {}).forEach(k => {
-      if (s.jogadores[k] && s.jogadores[k].id === meuId) assento = Number(k);
-    });
-    if (assento < 0) {
-      alert('Não foi possível entrar: sala cheia ou já em jogo.');
-      return;
-    }
-    conectarNaSala(codigo, assento);
   }).catch(err => alert('Erro ao entrar: ' + err.message));
 }
 
@@ -958,8 +1074,97 @@ function comecarOnline() {
   const max = maxJogadores(sala.modo);
   const qtd = Object.keys(sala.jogadores || {}).filter(k => sala.jogadores[k]).length;
   if (qtd < max) { alert(`Faltam jogadores: ${qtd}/${max}.`); return; }
-  const jogo = distribuir(max, sala.modo === '1v1'); // dorme só no 1x1
-  salaRef.update({ estado: 'jogando', jogo });
+  salaRef.update({ estado: 'jogando', jogo: gerarJogoNovaRodada() });
+}
+
+// gera a rodada conforme a configuração da sala:
+// sorteio automático ou fase de escolha das peças
+function gerarJogoNovaRodada() {
+  const max = maxJogadores(sala.modo);
+  return sala.escolhaPecas
+    ? novaFaseEscolha()
+    : distribuir(max, sala.modo === '1v1'); // dorme só no 1x1
+}
+
+/* ---------- fase de escolha das peças (online) ----------
+   As 28 peças viradas ficam numa pilha compartilhada no Firebase.
+   Todos os jogadores pegam ao mesmo tempo; uma transação por peça
+   garante que dois não levem a mesma. Quando todos completarem 7,
+   o anfitrião fecha a fase: no 1x1 o resto vira dorme; na dupla
+   as 28 se esgotam. */
+function novaFaseEscolha() {
+  const pecas = embaralhar(criarPecas());
+  const pilha = {};
+  pecas.forEach((p, i) => { pilha['p' + i] = p; });
+  return { fase: 'escolha', pilha, passes: 0, fim: null };
+}
+
+let pegandoPeca = false;
+let finalizandoEscolha = false;
+
+function pegarPecaOnline(chave) {
+  if (pegandoPeca || !sala || !sala.jogo) return;
+  const minha = ((sala.jogo.maos || [])[meuAssento]) || [];
+  if (minha.length >= 7) return;
+  pegandoPeca = true;
+
+  let pecaPega = null;
+  salaRef.child('jogo/pilha/' + chave).transaction(atual => {
+    if (atual == null) return; // outro jogador levou esta peça
+    pecaPega = atual;
+    return null; // remove da pilha
+  }).then(result => {
+    if (result.committed && pecaPega) {
+      const novaMao = minha.map(p => p.slice());
+      novaMao.push(pecaPega);
+      return salaRef.child('jogo/maos/' + meuAssento).set(novaMao);
+    }
+  }).catch(() => {}).finally(() => { pegandoPeca = false; });
+}
+
+function renderEscolhaOnline() {
+  fecharModais();
+  mostrarTela('telaEscolha');
+  const n = maxJogadores(sala.modo);
+  const j = sala.jogo;
+  const maos = [];
+  for (let i = 0; i < n; i++) maos[i] = ((j.maos || [])[i] || []);
+  const minha = maos[meuAssento];
+
+  // progresso de todos os jogadores
+  const progresso = [];
+  for (let i = 0; i < n; i++) {
+    const nome = i === meuAssento ? 'Você'
+      : (((sala.jogadores || {})[i] || {}).nome || `Jogador ${i + 1}`);
+    progresso.push(`${nome}: ${maos[i].length}/7`);
+  }
+  document.getElementById('contadorEscolha').textContent = progresso.join('  ·  ');
+
+  const pilha = j.pilha || {};
+  const mesaEl = document.getElementById('mesaEscolha');
+  mesaEl.innerHTML = '';
+  Object.keys(pilha).forEach(ch => {
+    const el = document.createElement('div');
+    el.className = 'pecaFechada';
+    if (minha.length < 7) {
+      el.addEventListener('click', () => pegarPecaOnline(ch));
+    } else {
+      el.style.opacity = '.5';
+    }
+    mesaEl.appendChild(el);
+  });
+  document.getElementById('minhasEscolhidas').innerHTML =
+    minha.map(p => pecaHTML(p, true, '')).join('');
+
+  // anfitrião fecha a fase quando todos tiverem 7 peças
+  if (meuAssento === 0 && maos.every(m => m.length === 7) && !finalizandoEscolha) {
+    finalizandoEscolha = true;
+    const copias = maos.map(m => m.map(p => p.slice()));
+    const dorme = sala.modo === '1v1' ? Object.values(pilha) : [];
+    salaRef.update({ jogo: montarJogo(copias, dorme) })
+      .catch(() => {})
+      .finally(() => { finalizandoEscolha = false; });
+  }
 }
 
 // normaliza o estado vindo do Firebase (arrays vazios somem lá!)
@@ -984,7 +1189,8 @@ function renderOnline() {
     mostrarTela('telaSala');
     document.getElementById('codigoSala').textContent = codigoAtual;
     document.getElementById('modoSala').textContent =
-      sala.modo === '2v2' ? 'Modo: Dupla (2x2) — sua dupla é quem senta em frente' : 'Modo: 1 contra 1';
+      (sala.modo === '2v2' ? 'Modo: Dupla (2x2) — sua dupla é quem senta em frente' : 'Modo: 1 contra 1')
+      + (sala.escolhaPecas ? ' · cada um escolhe as peças' : '');
 
     const max = maxJogadores(sala.modo);
     let html = '';
@@ -1009,6 +1215,7 @@ function renderOnline() {
 
   // ---- Jogo em andamento ----
   if (!sala.jogo) return;
+  if (sala.jogo.fase === 'escolha') { renderEscolhaOnline(); return; }
   mostrarTela('telaJogo');
   const n = maxJogadores(sala.modo);
   const j = normalizar(sala.jogo, n);
@@ -1215,15 +1422,13 @@ function mostrarFimOnline(j, pontos) {
     abrirModalFim('🎉 Fim de partida!', `${texto} ${campeao}`, placarTxt,
       'Nova partida (zerar placar)', () => {
         if (meuAssento !== 0) return;
-        const max = maxJogadores(sala.modo);
-        salaRef.update({ pontos: [0, 0], jogo: distribuir(max, sala.modo === '1v1') });
+        salaRef.update({ pontos: [0, 0], jogo: gerarJogoNovaRodada() });
       }, !souAnfitriao);
   } else {
     abrirModalFim(titulo, texto, placarTxt,
       'Próxima rodada', () => {
         if (meuAssento !== 0) return;
-        const max = maxJogadores(sala.modo);
-        salaRef.update({ jogo: distribuir(max, sala.modo === '1v1') });
+        salaRef.update({ jogo: gerarJogoNovaRodada() });
       }, !souAnfitriao);
   }
 }
@@ -1316,12 +1521,26 @@ document.getElementById('btnDireita').addEventListener('click', () => {
   bot.pendente = null; pendenteOnline = null;
 });
 
+document.getElementById('btnCancelarEscolha').addEventListener('click', () => {
+  if (modoAtual === 'online') {
+    if (confirm('Sair da partida e voltar ao menu?')) sairDaSala();
+    return;
+  }
+  escolha.pilha = []; escolha.minhas = [];
+  modoAtual = null;
+  mostrarTela('telaMenu');
+});
+
 /* ---------- inicialização ---------- */
 try {
   const nomeSalvo = localStorage.getItem('dominoNome');
   if (nomeSalvo) document.getElementById('inputNome').value = nomeSalvo;
   const difSalva = localStorage.getItem('dominoDif');
   if (difSalva) document.getElementById('selDificuldade').value = difSalva;
+  const escolhaSalva = localStorage.getItem('dominoEscolha');
+  if (escolhaSalva) document.getElementById('selEscolha').value = escolhaSalva;
+  const escolhaOnlineSalva = localStorage.getItem('dominoEscolhaOnline');
+  if (escolhaOnlineSalva) document.getElementById('selEscolhaOnline').value = escolhaOnlineSalva;
 } catch (e) {}
 atualizarBotaoVoltar();
 </script>
