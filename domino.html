@@ -520,6 +520,15 @@ function encaixa(peca, cadeia) {
 
 function somaPips(mao) { return mao.reduce((s, p) => s + p[0] + p[1], 0); }
 
+// temporizador único das ações automáticas (comprar/passar)
+// — se o jogador não tem jogada, o jogo age sozinho e ninguém trava
+let autoTimer = null;
+function agendarAuto(fn, ms) {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(fn, ms);
+}
+function cancelarAuto() { clearTimeout(autoTimer); }
+
 // monta a rodada a partir de mãos já definidas e coloca a
 // peça de abertura na mesa (maior carroça abre; sem carroças,
 // a peça de maior soma)
@@ -767,6 +776,31 @@ function renderBot(novaIdx = -1) {
   document.getElementById('btnComprar').style.display = '';
   document.getElementById('btnComprar').disabled = !minhaVez || posso || !j.dorme.length;
   document.getElementById('btnPassar').disabled = !minhaVez || posso || j.dorme.length > 0;
+
+  // sem jogada possível? o jogo age sozinho (compra ou passa)
+  if (minhaVez && !posso) {
+    setStatus(j.dorme.length ? 'Sem jogada — comprando do dorme...' : 'Sem jogadas — passando a vez...');
+    agendarAuto(autoJogadorBot, 1000);
+  } else {
+    cancelarAuto();
+  }
+}
+
+function autoJogadorBot() {
+  const j = bot.jogo;
+  if (!j || j.fim || j.vez !== 0) return;
+  if (j.maos[0].some(p => encaixa(p, j.cadeia))) return;
+  if (j.dorme.length) {
+    j.maos[0].push(j.dorme.pop());
+    renderBot(); // se ainda não puder jogar, reagenda sozinho
+  } else {
+    j.passes++;
+    if (j.passes >= 2) return fimRodadaBot(null, 'fechado');
+    j.vez = 1;
+    setStatus(`Você não tinha jogadas — vez de ${nomeBot()}.`);
+    renderBot();
+    setTimeout(vezDoBot, 1000);
+  }
 }
 
 function tocarPecaBot(idx) {
@@ -1260,6 +1294,13 @@ function renderOnline() {
   document.getElementById('btnComprar').disabled = !minhaVez || posso || !temDorme;
   document.getElementById('btnPassar').disabled = !minhaVez || posso || temDorme;
 
+  // sem jogada possível? age sozinho (compra ou passa)
+  if (minhaVez && !posso) {
+    agendarAuto(autoJogadorOnline, 1200);
+  } else {
+    cancelarAuto();
+  }
+
   if (j.fim) {
     mostrarFimOnline(j, pontos);
     setStatus('');
@@ -1267,12 +1308,22 @@ function renderOnline() {
     fecharModalFimSePreciso();
     if (minhaVez) {
       setStatus(posso ? 'Sua vez! Toque numa peça destacada.'
-        : (temDorme ? 'Você não tem jogada — compre do dorme.' : 'Sem jogadas — passe a vez.'));
+        : (temDorme ? 'Sem jogada — comprando do dorme...' : 'Sem jogadas — passando a vez...'));
     } else {
       const nomeVez = ((sala.jogadores || {})[j.vez] || {}).nome || 'adversário';
       setStatus(`Vez de ${nomeVez}...`);
     }
   }
+}
+
+function autoJogadorOnline() {
+  if (escrevendoJogo || !sala || !sala.jogo || sala.jogo.fase === 'escolha') return;
+  const n = maxJogadores(sala.modo);
+  const j = normalizar(sala.jogo, n);
+  if (j.vez !== meuAssento || j.fim) return;
+  if (j.maos[meuAssento].some(p => encaixa(p, j.cadeia))) return;
+  if (sala.modo === '1v1' && j.dorme.length) comprarOnline();
+  else passarOnline();
 }
 
 // fecha o modal de fim quando o anfitrião já iniciou a nova rodada
@@ -1296,7 +1347,17 @@ function tocarPecaOnline(idx) {
   jogarOnline(idx, p.includes(e) ? 'esquerda' : 'direita');
 }
 
+// evita que uma ação automática dispare em cima de outra escrita
+let escrevendoJogo = false;
+function gravarJogo(atualiza) {
+  escrevendoJogo = true;
+  salaRef.update(atualiza)
+    .catch(() => {})
+    .finally(() => { escrevendoJogo = false; });
+}
+
 function jogarOnline(idx, ponta) {
+  if (escrevendoJogo) return;
   const n = maxJogadores(sala.modo);
   const j = normalizar(sala.jogo, n);
   if (j.vez !== meuAssento || j.fim) return;
@@ -1315,18 +1376,20 @@ function jogarOnline(idx, ponta) {
   } else {
     j.vez = (j.vez + 1) % n;
   }
-  salaRef.update(atualiza);
+  gravarJogo(atualiza);
 }
 
 function comprarOnline() {
+  if (escrevendoJogo) return;
   const n = maxJogadores(sala.modo);
   const j = normalizar(sala.jogo, n);
   if (j.vez !== meuAssento || j.fim || !j.dorme.length) return;
   j.maos[meuAssento].push(j.dorme.pop());
-  salaRef.update({ jogo: j });
+  gravarJogo({ jogo: j });
 }
 
 function passarOnline() {
+  if (escrevendoJogo) return;
   const n = maxJogadores(sala.modo);
   const j = normalizar(sala.jogo, n);
   if (j.vez !== meuAssento || j.fim) return;
@@ -1342,7 +1405,7 @@ function passarOnline() {
   } else {
     j.vez = (j.vez + 1) % n;
   }
-  salaRef.update(atualiza);
+  gravarJogo(atualiza);
 }
 
 /* ---------- cálculo de pontos ---------- */
