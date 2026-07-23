@@ -1,0 +1,1611 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#2A1B12">
+<meta name="description" content="Dominó do Filósofo — contra o bot, online 1 contra 1 ou em duplas. Portal dos Jogos.">
+<title>Dominó do Filósofo — Portal dos Jogos</title>
+
+<!-- Firebase (necessário só para os modos online; o modo contra o bot funciona offline) -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<style>
+  /* ============================================================
+     DOMINÓ DO FILÓSOFO — Portal dos Jogos
+     3 modos: vs Filósofo (bot) | Online 1x1 | Online em Dupla 2x2
+     ============================================================ */
+  :root {
+    --madeira-escura: #2A1B12;
+    --madeira-media:  #3E2A1E;
+    --madeira-clara:  #5A3E2B;
+    --peca-fundo:     #F5EEDD;
+    --peca-pip:       #26221C;
+    --ambar:          #E8A33D;
+    --verde-ok:       #7FB069;
+    --vermelho:       #C0492B;
+    --azul-dupla:     #6FA8DC;
+    --texto:          #F2E8D5;
+    --sombra:         rgba(0,0,0,.45);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--texto);
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.08) 0 2px, transparent 2px 26px),
+      linear-gradient(180deg, var(--madeira-media), var(--madeira-escura));
+    background-attachment: fixed;
+    overflow-x: hidden;
+  }
+
+  header { text-align: center; padding: 14px 12px 6px; }
+  header h1 {
+    margin: 0;
+    font-family: Palatino, "Palatino Linotype", Georgia, serif;
+    font-size: 1.5rem;
+    color: var(--ambar);
+    text-shadow: 0 2px 4px var(--sombra);
+  }
+  header .subtitulo { font-size: .78rem; opacity: .75; font-style: italic; margin-top: 2px; }
+
+  .tela { display: none; }
+  .tela.ativa { display: block; }
+
+  /* ---------- Menu ---------- */
+  #telaMenu { padding: 10px 18px 30px; max-width: 420px; margin: 0 auto; }
+  .cartao {
+    background: rgba(0,0,0,.25);
+    border: 1px solid rgba(232,163,61,.35);
+    border-radius: 14px;
+    padding: 16px;
+    margin: 14px 0;
+  }
+  .cartao h2 {
+    margin: 0 0 6px;
+    font-family: Palatino, Georgia, serif;
+    font-size: 1.05rem;
+    color: var(--ambar);
+  }
+  .cartao p { font-size: .82rem; opacity: .8; margin: 4px 0 12px; line-height: 1.4; }
+
+  label { font-size: .8rem; display: block; margin: 8px 0 4px; opacity: .85; }
+  input, select {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,.2);
+    background: rgba(0,0,0,.3);
+    color: var(--texto);
+    font-size: 1rem;
+    font-family: inherit;
+  }
+  input::placeholder { color: rgba(242,232,213,.4); }
+  #inputCodigo { text-transform: uppercase; letter-spacing: 4px; text-align: center; font-weight: 700; }
+
+  button {
+    font-family: inherit;
+    font-size: .92rem;
+    font-weight: 600;
+    padding: 11px 18px;
+    border: none;
+    border-radius: 10px;
+    color: var(--madeira-escura);
+    background: var(--ambar);
+    box-shadow: 0 3px 6px var(--sombra);
+    cursor: pointer;
+    transition: transform .1s;
+  }
+  button:active { transform: scale(.96); }
+  button:disabled { opacity: .35; cursor: default; }
+  button.secundario { background: var(--peca-fundo); }
+  button.largo { width: 100%; margin-top: 8px; }
+  button.discreto {
+    background: none;
+    color: var(--ambar);
+    box-shadow: none;
+    text-decoration: underline;
+    padding: 6px;
+  }
+
+  /* ---------- Sala de espera ---------- */
+  #telaSala { padding: 10px 18px 30px; max-width: 420px; margin: 0 auto; text-align: center; }
+  #codigoSala {
+    font-size: 2rem;
+    letter-spacing: 8px;
+    font-weight: 800;
+    color: var(--ambar);
+    margin: 8px 0;
+  }
+  .listaJogadores { text-align: left; margin: 12px 0; }
+  .listaJogadores .vaga {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(0,0,0,.25);
+    margin: 6px 0;
+    font-size: .9rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .vaga .time, .assento .time { font-size: .7rem; padding: 2px 8px; border-radius: 10px; font-weight: 700; }
+  .time.A { background: var(--ambar); color: var(--madeira-escura); }
+  .time.B { background: var(--azul-dupla); color: var(--madeira-escura); }
+  .vaga.livre { opacity: .5; font-style: italic; }
+
+  /* ---------- Jogo ---------- */
+  #telaJogo { padding-bottom: 20px; }
+
+  .placarTopo {
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    font-size: .85rem;
+    padding: 2px 10px;
+    flex-wrap: wrap;
+  }
+  .placarTopo span b { color: var(--ambar); font-size: 1.05rem; }
+
+  #assentos {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 10px 2px;
+  }
+  .assento {
+    background: rgba(0,0,0,.25);
+    border-radius: 10px;
+    padding: 6px 10px;
+    font-size: .75rem;
+    text-align: center;
+    min-width: 74px;
+    border: 2px solid transparent;
+  }
+  .assento .qtd { font-size: 1rem; font-weight: 800; color: var(--ambar); }
+  .assento.navez { border-color: var(--ambar); box-shadow: 0 0 8px rgba(232,163,61,.5); }
+  .assento.eu { background: rgba(232,163,61,.15); }
+
+  #filosofoArea {
+    display: flex; align-items: center; gap: 10px;
+    margin: 4px 14px; min-height: 44px;
+  }
+  #filosofoArea .avatar { font-size: 1.6rem; }
+  #fala {
+    font-family: Palatino, Georgia, serif;
+    font-style: italic;
+    font-size: .82rem;
+    opacity: 0;
+    transition: opacity .5s;
+    line-height: 1.3;
+  }
+  #fala.mostrar { opacity: .95; }
+
+  #mesa {
+    min-height: 120px;
+    margin: 6px 10px;
+    padding: 14px 10px;
+    border-radius: 14px;
+    background:
+      radial-gradient(ellipse at center, rgba(255,255,255,.05), transparent 70%),
+      var(--madeira-clara);
+    box-shadow: inset 0 4px 14px var(--sombra), 0 2px 8px var(--sombra);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+  }
+  #mesa .vazia { font-style: italic; opacity: .6; font-size: .85rem; }
+
+  .peca {
+    background: var(--peca-fundo);
+    border-radius: 6px;
+    box-shadow: 0 2px 4px var(--sombra), inset 0 0 0 1px rgba(0,0,0,.15);
+    display: flex;
+    padding: 2px;
+    user-select: none;
+  }
+  .peca.h { flex-direction: row; width: 62px; height: 32px; }
+  .peca.h .metade { width: 50%; height: 100%; }
+  .peca.h .metade:first-child { border-right: 1.5px solid rgba(0,0,0,.35); }
+  .peca.v { flex-direction: column; width: 34px; height: 66px; }
+  .peca.v .metade { width: 100%; height: 50%; }
+  .peca.v .metade:first-child { border-bottom: 1.5px solid rgba(0,0,0,.35); }
+
+  .metade {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    padding: 3px;
+  }
+  .pip {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--peca-pip);
+    align-self: center; justify-self: center;
+  }
+
+  #status {
+    text-align: center;
+    font-size: .9rem;
+    min-height: 22px;
+    padding: 4px 12px 0;
+    color: var(--ambar);
+  }
+  #dormeInfo { text-align: center; font-size: .75rem; opacity: .7; padding: 2px 0; }
+
+  #mao {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 10px 4px;
+    min-height: 80px;
+  }
+  #mao .peca { cursor: pointer; transition: transform .15s, box-shadow .15s; }
+  #mao .peca.jogavel {
+    outline: 2px solid var(--ambar);
+    box-shadow: 0 0 10px rgba(232,163,61,.55), 0 2px 4px var(--sombra);
+  }
+  #mao .peca.jogavel:active { transform: translateY(-6px); }
+  #mao .peca.bloqueada { opacity: .45; }
+
+  /* ---------- Escolha das peças (modo bot) ---------- */
+  #telaEscolha { padding: 10px 14px 30px; max-width: 480px; margin: 0 auto; text-align: center; }
+  #mesaEscolha {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    justify-content: center;
+    margin: 10px 0;
+    padding: 12px 8px;
+    border-radius: 14px;
+    background: var(--madeira-clara);
+    box-shadow: inset 0 4px 14px var(--sombra);
+  }
+  .pecaFechada {
+    width: 34px; height: 66px;
+    border-radius: 6px;
+    cursor: pointer;
+    background: repeating-linear-gradient(45deg, #6B4A2F 0 6px, #523826 6px 12px);
+    box-shadow: 0 2px 4px var(--sombra), inset 0 0 0 2px rgba(232,163,61,.3);
+    transition: transform .12s;
+  }
+  .pecaFechada:active { transform: translateY(-5px); }
+  #minhasEscolhidas {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    justify-content: center;
+    min-height: 72px;
+    margin-top: 6px;
+  }
+
+  .controles {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    padding: 8px 12px 12px;
+    flex-wrap: wrap;
+  }
+
+  /* ---------- Modais ---------- */
+  .modal {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.65);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    padding: 20px;
+  }
+  .modal.aberto { display: flex; }
+  .caixa {
+    background: var(--madeira-media);
+    border: 2px solid var(--ambar);
+    border-radius: 16px;
+    padding: 22px 20px;
+    text-align: center;
+    max-width: 330px;
+    width: 100%;
+    box-shadow: 0 8px 30px var(--sombra);
+  }
+  .caixa h2 {
+    margin: 0 0 8px;
+    font-family: Palatino, Georgia, serif;
+    color: var(--ambar);
+    font-size: 1.2rem;
+  }
+  .caixa p { font-size: .88rem; line-height: 1.45; margin: 8px 0 14px; }
+  .caixa .botoes { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+  @keyframes pousar {
+    from { transform: scale(1.4); opacity: 0; }
+    to   { transform: scale(1);   opacity: 1; }
+  }
+  .peca.nova { animation: pousar .3s ease-out; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .peca.nova { animation: none; }
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🁫 Dominó do Filósofo</h1>
+  <div class="subtitulo">"Jogamos peças como jogamos ideias."</div>
+</header>
+
+<!-- ==================== TELA: MENU ==================== -->
+<div id="telaMenu" class="tela ativa">
+
+  <div class="cartao">
+    <h2>🧔🏽 Contra o Filósofo</h2>
+    <p>Enfrente o bot que pensa (e cita pensadores). Funciona sem internet.</p>
+    <label for="selDificuldade">Dificuldade</label>
+    <select id="selDificuldade">
+      <option value="facil">Fácil — o Aprendiz</option>
+      <option value="medio" selected>Médio — o Filósofo</option>
+      <option value="dificil">Difícil — o Sábio</option>
+    </select>
+    <label for="selEscolha">Distribuição das peças</label>
+    <select id="selEscolha">
+      <option value="sorteio" selected>Sortear automaticamente</option>
+      <option value="escolher">Eu escolho minhas peças na mesa</option>
+    </select>
+    <p style="font-size:.75rem; opacity:.7; margin:10px 0 0">🔎 Jogo justo: o Filósofo vê apenas as próprias peças e a mesa — nunca as suas.</p>
+    <button class="largo" id="btnJogarBot">Jogar contra o Filósofo</button>
+  </div>
+
+  <div class="cartao">
+    <h2>🌐 Jogar Online</h2>
+    <p>Crie uma sala e compartilhe o código com quem estiver em qualquer lugar. Partidas valem pontos até 100!</p>
+    <label for="inputNome">Seu nome</label>
+    <input id="inputNome" maxlength="14" placeholder="Como te chamam no boteco?">
+    <label for="selEscolhaOnline">Distribuição das peças</label>
+    <select id="selEscolhaOnline">
+      <option value="sorteio" selected>Sortear automaticamente</option>
+      <option value="escolher">Cada um escolhe suas peças na mesa</option>
+    </select>
+    <button class="largo" id="btnCriar1v1">Criar sala — 1 contra 1</button>
+    <button class="largo" id="btnCriar2v2">Criar sala — Dupla (4 jogadores)</button>
+    <label for="inputCodigo" style="margin-top:14px">Ou entre numa sala existente</label>
+    <input id="inputCodigo" maxlength="4" placeholder="CÓDIGO">
+    <button class="largo secundario" id="btnEntrar">Entrar na sala</button>
+  </div>
+
+  <div style="text-align:center">
+    <button class="discreto" id="btnVoltarSala" style="display:none"></button>
+  </div>
+</div>
+
+<!-- ==================== TELA: ESCOLHER PEÇAS ==================== -->
+<div id="telaEscolha" class="tela">
+  <p style="font-size:.9rem; padding:0 16px">As peças estão viradas na mesa. Toque em <b>7</b> para pegar as suas — como no dominó de verdade!</p>
+  <p id="contadorEscolha" style="color:var(--ambar); font-weight:700"></p>
+  <div id="mesaEscolha"></div>
+  <div id="minhasEscolhidas"></div>
+  <button class="discreto" id="btnCancelarEscolha">Cancelar e voltar ao menu</button>
+</div>
+
+<!-- ==================== TELA: SALA DE ESPERA ==================== -->
+<div id="telaSala" class="tela">
+  <p style="opacity:.8; font-size:.85rem">Compartilhe este código com os colegas:</p>
+  <div id="codigoSala">----</div>
+  <p id="modoSala" style="font-size:.85rem; opacity:.8"></p>
+  <div class="listaJogadores" id="listaJogadores"></div>
+  <button class="largo" id="btnComecar" style="display:none">Começar partida</button>
+  <p id="aguardando" style="font-size:.85rem; opacity:.7"></p>
+  <button class="discreto" id="btnSairSala">Sair da sala</button>
+</div>
+
+<!-- ==================== TELA: JOGO ==================== -->
+<div id="telaJogo" class="tela">
+  <div class="placarTopo" id="placarTopo"></div>
+  <div id="assentos"></div>
+
+  <div id="filosofoArea" style="display:none">
+    <div class="avatar">🧔🏽</div>
+    <div id="fala"></div>
+  </div>
+
+  <div id="mesa"></div>
+  <div id="dormeInfo"></div>
+  <div id="status"></div>
+  <div id="mao"></div>
+
+  <div class="controles">
+    <button id="btnComprar">Comprar do dorme</button>
+    <button id="btnPassar" class="secundario">Passar a vez</button>
+    <button id="btnMenu" class="discreto">☰ Menu</button>
+  </div>
+</div>
+
+<!-- Modal: escolher ponta -->
+<div id="modalPonta" class="modal">
+  <div class="caixa">
+    <h2>Qual ponta?</h2>
+    <p>Essa peça encaixa nas duas pontas da mesa.</p>
+    <div class="botoes">
+      <button id="btnEsquerda">◀ Esquerda</button>
+      <button id="btnDireita">Direita ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: fim de rodada / partida -->
+<div id="modalFim" class="modal">
+  <div class="caixa">
+    <h2 id="fimTitulo"></h2>
+    <p id="fimTexto"></p>
+    <p id="fimPlacar" style="color:var(--ambar); font-weight:700"></p>
+    <div class="botoes">
+      <button id="btnContinuar"></button>
+    </div>
+    <p id="fimAguarde" style="font-size:.8rem; opacity:.7; display:none">Aguardando o anfitrião continuar...</p>
+  </div>
+</div>
+
+<script>
+/* ==============================================================
+   DOMINÓ DO FILÓSOFO — 3 modos de jogo
+   1) Contra o bot (3 dificuldades)      — offline
+   2) Online 1x1 (com dorme)             — Firebase
+   3) Online em Dupla 2x2 (sem dorme)    — Firebase
+   Pontuação: quem bate ganha os pontos das mãos adversárias.
+   Vence a partida quem chegar primeiro a 100 pontos.
+   ============================================================== */
+
+/* ==============================================================
+   ⚠️ CONFIGURAÇÃO DO FIREBASE — COLE AQUI!
+   Use o MESMO firebaseConfig do seu Adedonha/Stop
+   (Console do Firebase → Configurações do projeto → Seus apps)
+   ============================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyASKYxCMF3P_ByCy0MId22M2ciUFx6lYc8",
+  authDomain: "portaldosjogosweb.firebaseapp.com",
+  databaseURL: "https://portaldosjogosweb-default-rtdb.firebaseio.com",
+  projectId: "portaldosjogosweb",
+  storageBucket: "portaldosjogosweb.firebasestorage.app",
+  messagingSenderId: "963834935875",
+  appId: "1:963834935875:web:ab4093d9cf64804d0672f6"
+};
+
+const META = 100; // pontos para vencer a partida
+
+// ---------- Citações do Filósofo (modo bot) ----------
+const CITACOES = [
+  "«O tempo descobre a verdade.» — Sêneca",
+  "«Conhece-te a ti mesmo.» — Sócrates",
+  "«Tudo flui, nada permanece.» — Heráclito",
+  "«Só sei que nada sei... mas sei jogar dominó.» — Sócrates (adaptado)",
+  "«A dúvida é o princípio da sabedoria.» — Aristóteles",
+  "«Penso, logo encaixo.» — Descartes (de boteco)",
+  "«O que não me derrota me fortalece.» — Nietzsche",
+  "«A paciência é amarga, mas seus frutos são doces.» — Rousseau",
+  "«Grandes jogadas nascem de pequenas peças.» — O Filósofo",
+  "«Até a carroça de seis já foi apenas possibilidade.» — O Filósofo"
+];
+const NOMES_BOT = { facil: 'o Aprendiz', medio: 'o Filósofo', dificil: 'o Sábio' };
+
+/* ==============================================================
+   UTILIDADES PURAS (usadas por todos os modos)
+   ============================================================== */
+function criarPecas() {
+  const pecas = [];
+  for (let a = 0; a <= 6; a++)
+    for (let b = a; b <= 6; b++)
+      pecas.push([a, b]);
+  return pecas;
+}
+
+function embaralhar(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function pontaEsq(cadeia) { return cadeia.length ? cadeia[0][0] : null; }
+function pontaDir(cadeia) { return cadeia.length ? cadeia[cadeia.length - 1][1] : null; }
+
+function encaixa(peca, cadeia) {
+  if (!cadeia.length) return true;
+  return peca.includes(pontaEsq(cadeia)) || peca.includes(pontaDir(cadeia));
+}
+
+function somaPips(mao) { return mao.reduce((s, p) => s + p[0] + p[1], 0); }
+
+// temporizador único das ações automáticas (comprar/passar)
+// — se o jogador não tem jogada, o jogo age sozinho e ninguém trava
+let autoTimer = null;
+function agendarAuto(fn, ms) {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(fn, ms);
+}
+function cancelarAuto() { clearTimeout(autoTimer); }
+
+// monta a rodada a partir de mãos já definidas e coloca a
+// peça de abertura na mesa (maior carroça abre; sem carroças,
+// a peça de maior soma)
+function montarJogo(maos, dorme) {
+  const n = maos.length;
+  let quem = -1, idx = -1;
+  for (let v = 6; v >= 0 && quem < 0; v--) {
+    for (let j = 0; j < n; j++) {
+      const k = maos[j].findIndex(p => p[0] === v && p[1] === v);
+      if (k >= 0) { quem = j; idx = k; break; }
+    }
+  }
+  if (quem < 0) { // ninguém tem carroça
+    let maior = -1;
+    for (let j = 0; j < n; j++) {
+      maos[j].forEach((p, k) => {
+        if (p[0] + p[1] > maior) { maior = p[0] + p[1]; quem = j; idx = k; }
+      });
+    }
+  }
+  const abertura = maos[quem].splice(idx, 1)[0];
+  return {
+    maos, dorme,
+    cadeia: [abertura],
+    vez: (quem + 1) % n,
+    abriu: quem,
+    passes: 0,
+    fim: null
+  };
+}
+
+// distribuição automática (sorteio)
+function distribuir(nJogadores, comDorme) {
+  const pecas = embaralhar(criarPecas());
+  const maos = [];
+  for (let i = 0; i < nJogadores; i++) maos.push(pecas.splice(0, 7));
+  return montarJogo(maos, comDorme ? pecas : []);
+}
+
+// coloca uma peça na cadeia, orientada corretamente
+function colocarNaCadeia(cadeia, peca, ponta) {
+  let p = peca.slice();
+  if (ponta === 'esquerda') {
+    if (p[1] !== pontaEsq(cadeia)) p = [p[1], p[0]];
+    cadeia.unshift(p);
+    return 0;
+  } else {
+    if (p[0] !== pontaDir(cadeia)) p = [p[1], p[0]];
+    cadeia.push(p);
+    return cadeia.length - 1;
+  }
+}
+
+/* ==============================================================
+   RENDERIZAÇÃO COMPARTILHADA
+   ============================================================== */
+function pipsHTML(valor) {
+  const mapa = {
+    0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8],
+    4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
+  };
+  let html = '';
+  for (const i of mapa[valor]) {
+    html += `<span class="pip" style="grid-area:${Math.floor(i/3)+1}/${i%3+1}"></span>`;
+  }
+  return html;
+}
+
+function pecaHTML(peca, vertical, extra = '') {
+  const cls = vertical ? 'v' : 'h';
+  return `<div class="peca ${cls} ${extra}">
+    <div class="metade">${pipsHTML(peca[0])}</div>
+    <div class="metade">${pipsHTML(peca[1])}</div>
+  </div>`;
+}
+
+function renderMesa(cadeia, novaIdx = -1) {
+  const mesa = document.getElementById('mesa');
+  if (!cadeia.length) {
+    mesa.innerHTML = '<span class="vazia">A mesa aguarda a primeira peça...</span>';
+    return;
+  }
+  mesa.innerHTML = cadeia.map((p, i) =>
+    pecaHTML(p, p[0] === p[1], i === novaIdx ? 'nova' : '')
+  ).join('');
+}
+
+function renderMao(mao, cadeia, minhaVez, aoTocar) {
+  const el = document.getElementById('mao');
+  el.innerHTML = '';
+  mao.forEach((p, i) => {
+    const cabe = minhaVez && encaixa(p, cadeia);
+    const div = document.createElement('div');
+    div.innerHTML = pecaHTML(p, true, cabe ? 'jogavel' : 'bloqueada');
+    const peca = div.firstElementChild;
+    if (cabe) peca.addEventListener('click', () => aoTocar(i));
+    el.appendChild(peca);
+  });
+}
+
+function renderAssentos(lista) {
+  document.getElementById('assentos').innerHTML = lista.map(a => `
+    <div class="assento ${a.navez ? 'navez' : ''} ${a.souEu ? 'eu' : ''}">
+      <div>${a.nome}${a.time ? ` <span class="time ${a.time}">${a.time}</span>` : ''}</div>
+      <div class="qtd">${a.qtd} 🁢</div>
+    </div>`).join('');
+}
+
+function setStatus(msg) { document.getElementById('status').textContent = msg; }
+
+function falar(texto) {
+  const el = document.getElementById('fala');
+  el.textContent = texto;
+  el.classList.add('mostrar');
+  setTimeout(() => el.classList.remove('mostrar'), 4200);
+}
+
+function mostrarTela(id) {
+  document.querySelectorAll('.tela').forEach(t => t.classList.remove('ativa'));
+  document.getElementById(id).classList.add('ativa');
+}
+
+function abrirModalFim(titulo, texto, placarTxt, botaoTxt, aoContinuar, aguardar) {
+  document.getElementById('fimTitulo').textContent = titulo;
+  document.getElementById('fimTexto').textContent = texto;
+  document.getElementById('fimPlacar').textContent = placarTxt;
+  const btn = document.getElementById('btnContinuar');
+  btn.textContent = botaoTxt;
+  btn.style.display = aguardar ? 'none' : '';
+  document.getElementById('fimAguarde').style.display = aguardar ? '' : 'none';
+  btn.onclick = () => {
+    document.getElementById('modalFim').classList.remove('aberto');
+    aoContinuar();
+  };
+  document.getElementById('modalFim').classList.add('aberto');
+}
+
+function fecharModais() {
+  document.querySelectorAll('.modal').forEach(m => m.classList.remove('aberto'));
+}
+
+/* ==============================================================
+   MODO 1 — CONTRA O FILÓSOFO (bot local)
+   ============================================================== */
+const bot = {
+  jogo: null,
+  dificuldade: 'medio',
+  modoEscolha: false, // true = jogador escolhe as peças na mesa
+  pontos: [0, 0],     // [você, bot]
+  pendente: null      // peça aguardando escolha de ponta
+};
+
+function nomeBot() { return NOMES_BOT[bot.dificuldade]; }
+
+function iniciarBot() {
+  bot.dificuldade = document.getElementById('selDificuldade').value;
+  bot.modoEscolha = document.getElementById('selEscolha').value === 'escolher';
+  try {
+    localStorage.setItem('dominoDif', bot.dificuldade);
+    localStorage.setItem('dominoEscolha', bot.modoEscolha ? 'escolher' : 'sorteio');
+  } catch (e) {}
+  bot.pontos = [0, 0];
+  modoAtual = 'bot';
+  document.getElementById('filosofoArea').style.display = 'flex';
+  novaRodadaBot();
+}
+
+function novaRodadaBot() {
+  fecharModais();
+  if (bot.modoEscolha) { iniciarEscolha(); return; }
+  bot.jogo = distribuir(2, true); // assento 0 = você, 1 = bot
+  mostrarTela('telaJogo');
+  comecarRodadaBot();
+}
+
+function comecarRodadaBot() {
+  if (bot.jogo.abriu === 1) falar(CITACOES[Math.floor(Math.random() * CITACOES.length)]);
+  renderBot(bot.jogo.cadeia.length - 1);
+  if (bot.jogo.vez === 1) {
+    setStatus(`${nomeBot()} vai jogar...`);
+    setTimeout(vezDoBot, 1200);
+  } else {
+    setStatus('Sua vez! Toque numa peça destacada.');
+  }
+}
+
+/* ---------- escolha das peças na mesa (modo bot) ----------
+   As 28 peças ficam viradas para baixo, já embaralhadas.
+   O jogador toca em 7 para pegar as suas; o Filósofo pega 7
+   do que sobrou (sem olhar!) e o resto vira o dorme. */
+const escolha = { pilha: [], minhas: [] };
+
+function iniciarEscolha() {
+  escolha.pilha = embaralhar(criarPecas());
+  escolha.minhas = [];
+  mostrarTela('telaEscolha');
+  renderEscolha();
+}
+
+function renderEscolha() {
+  document.getElementById('contadorEscolha').textContent =
+    `${escolha.minhas.length} de 7 peças escolhidas`;
+  const mesaEl = document.getElementById('mesaEscolha');
+  mesaEl.innerHTML = '';
+  escolha.pilha.forEach((p, i) => {
+    const el = document.createElement('div');
+    el.className = 'pecaFechada';
+    el.addEventListener('click', () => pegarPeca(i));
+    mesaEl.appendChild(el);
+  });
+  document.getElementById('minhasEscolhidas').innerHTML =
+    escolha.minhas.map(p => pecaHTML(p, true, 'nova')).join('');
+}
+
+function pegarPeca(i) {
+  if (escolha.minhas.length >= 7) return;
+  escolha.minhas.push(escolha.pilha.splice(i, 1)[0]);
+  renderEscolha();
+  if (escolha.minhas.length === 7) setTimeout(concluirEscolha, 700);
+}
+
+function concluirEscolha() {
+  const maoBot = escolha.pilha.splice(0, 7); // o bot pega às cegas
+  bot.jogo = montarJogo([escolha.minhas, maoBot], escolha.pilha);
+  escolha.pilha = []; escolha.minhas = [];
+  mostrarTela('telaJogo');
+  comecarRodadaBot();
+}
+
+function renderBot(novaIdx = -1) {
+  const j = bot.jogo;
+  document.getElementById('placarTopo').innerHTML =
+    `<span>Você: <b>${bot.pontos[0]}</b></span><span>${nomeBot()}: <b>${bot.pontos[1]}</b></span><span style="opacity:.6">meta ${META}</span>`;
+  renderAssentos([
+    { nome: 'Você', qtd: j.maos[0].length, navez: j.vez === 0 && !j.fim, souEu: true, time: null },
+    { nome: nomeBot(), qtd: j.maos[1].length, navez: j.vez === 1 && !j.fim, souEu: false, time: null }
+  ]);
+  renderMesa(j.cadeia, novaIdx);
+  renderMao(j.maos[0], j.cadeia, j.vez === 0 && !j.fim, tocarPecaBot);
+  document.getElementById('dormeInfo').textContent =
+    j.dorme.length ? `Dorme: ${j.dorme.length} peça(s)` : 'Dorme vazio';
+
+  const minhaVez = j.vez === 0 && !j.fim;
+  const posso = j.maos[0].some(p => encaixa(p, j.cadeia));
+  document.getElementById('btnComprar').style.display = '';
+  document.getElementById('btnComprar').disabled = !minhaVez || posso || !j.dorme.length;
+  document.getElementById('btnPassar').disabled = !minhaVez || posso || j.dorme.length > 0;
+
+  // sem jogada possível? o jogo age sozinho (compra ou passa)
+  if (minhaVez && !posso) {
+    setStatus(j.dorme.length ? 'Sem jogada — comprando do dorme...' : 'Sem jogadas — passando a vez...');
+    agendarAuto(autoJogadorBot, 1000);
+  } else {
+    cancelarAuto();
+  }
+}
+
+function autoJogadorBot() {
+  const j = bot.jogo;
+  if (!j || j.fim || j.vez !== 0) return;
+  if (j.maos[0].some(p => encaixa(p, j.cadeia))) return;
+  if (j.dorme.length) {
+    j.maos[0].push(j.dorme.pop());
+    renderBot(); // se ainda não puder jogar, reagenda sozinho
+  } else {
+    j.passes++;
+    if (j.passes >= 2) return fimRodadaBot(null, 'fechado');
+    j.vez = 1;
+    setStatus(`Você não tinha jogadas — vez de ${nomeBot()}.`);
+    renderBot();
+    setTimeout(vezDoBot, 1000);
+  }
+}
+
+function tocarPecaBot(idx) {
+  const j = bot.jogo;
+  const p = j.maos[0][idx];
+  const e = pontaEsq(j.cadeia), d = pontaDir(j.cadeia);
+  if (p.includes(e) && p.includes(d) && e !== d) {
+    bot.pendente = idx;
+    document.getElementById('modalPonta').classList.add('aberto');
+    return;
+  }
+  jogarBot(idx, p.includes(e) ? 'esquerda' : 'direita');
+}
+
+function jogarBot(idx, ponta) {
+  const j = bot.jogo;
+  const peca = j.maos[0].splice(idx, 1)[0];
+  const novaIdx = colocarNaCadeia(j.cadeia, peca, ponta);
+  j.passes = 0;
+
+  if (!j.maos[0].length) { renderBot(novaIdx); return fimRodadaBot(0, 'bateu'); }
+
+  j.vez = 1;
+  renderBot(novaIdx);
+  setStatus(`${nomeBot()} está pensando...`);
+  setTimeout(vezDoBot, 1100);
+}
+
+// estratégia do bot conforme a dificuldade
+function escolherJogadaBot() {
+  const j = bot.jogo;
+  const mao = j.maos[1];
+  const opcoes = [];
+  const e = pontaEsq(j.cadeia), d = pontaDir(j.cadeia);
+  mao.forEach((p, i) => {
+    if (p.includes(e)) opcoes.push({ i, p, ponta: 'esquerda' });
+    if (p.includes(d) && (e !== d || !p.includes(e))) opcoes.push({ i, p, ponta: 'direita' });
+  });
+  if (!opcoes.length) return null;
+
+  if (bot.dificuldade === 'facil') {
+    return opcoes[Math.floor(Math.random() * opcoes.length)];
+  }
+  if (bot.dificuldade === 'medio') {
+    opcoes.sort((a, b) => (b.p[0] + b.p[1]) - (a.p[0] + a.p[1]));
+    return opcoes[0];
+  }
+  // difícil: simula cada jogada e avalia o resultado
+  let melhor = null, melhorNota = -Infinity;
+  for (const op of opcoes) {
+    const cadeiaSim = j.cadeia.map(x => x.slice());
+    colocarNaCadeia(cadeiaSim, op.p, op.ponta);
+    const nE = pontaEsq(cadeiaSim), nD = pontaDir(cadeiaSim);
+    const restante = mao.filter((_, k) => k !== op.i);
+    // nota: descartar peça pesada + jogar carroça cedo +
+    // deixar pontas que ele ainda consegue atender depois
+    let nota = op.p[0] + op.p[1];
+    if (op.p[0] === op.p[1]) nota += 4;
+    nota += 2 * restante.filter(p => p.includes(nE) || p.includes(nD)).length;
+    if (nota > melhorNota) { melhorNota = nota; melhor = op; }
+  }
+  return melhor;
+}
+
+function vezDoBot() {
+  const j = bot.jogo;
+  if (j.fim) return;
+
+  // compra até poder jogar (ou o dorme acabar)
+  while (!j.maos[1].some(p => encaixa(p, j.cadeia)) && j.dorme.length) {
+    j.maos[1].push(j.dorme.pop());
+  }
+
+  const jogada = escolherJogadaBot();
+  if (!jogada) {
+    j.passes++;
+    falar('«Há momentos em que a sabedoria é esperar.»');
+    if (j.passes >= 2) return fimRodadaBot(null, 'fechado');
+    j.vez = 0;
+    setStatus(`${nomeBot()} passou. Sua vez!`);
+    renderBot();
+    return;
+  }
+
+  const peca = j.maos[1].splice(jogada.i, 1)[0];
+  const novaIdx = colocarNaCadeia(j.cadeia, peca, jogada.ponta);
+  j.passes = 0;
+
+  if (Math.random() < 0.3) falar(CITACOES[Math.floor(Math.random() * CITACOES.length)]);
+
+  if (!j.maos[1].length) { renderBot(novaIdx); return fimRodadaBot(1, 'bateu'); }
+
+  j.vez = 0;
+  setStatus('Sua vez! Toque numa peça destacada.');
+  renderBot(novaIdx);
+}
+
+function fimRodadaBot(vencedor, tipo) {
+  const j = bot.jogo;
+  j.fim = true;
+  let titulo, texto;
+
+  if (tipo === 'fechado') {
+    const s0 = somaPips(j.maos[0]), s1 = somaPips(j.maos[1]);
+    titulo = '🔒 Jogo fechado!';
+    if (s0 < s1) { bot.pontos[0] += s1; texto = `Você tinha ${s0} pontos na mão contra ${s1} — leva ${s1} pontos!`; }
+    else if (s1 < s0) { bot.pontos[1] += s0; texto = `${nomeBot()} tinha ${s1} contra seus ${s0} — ele leva ${s0} pontos.`; }
+    else { texto = `Empate raro: ${s0} pontos para cada lado. Ninguém pontua.`; }
+  } else if (vencedor === 0) {
+    const ganho = somaPips(j.maos[1]);
+    bot.pontos[0] += ganho;
+    titulo = '🏆 Você bateu!';
+    texto = `Você leva os ${ganho} pontos que restaram na mão do adversário.`;
+  } else {
+    const ganho = somaPips(j.maos[0]);
+    bot.pontos[1] += ganho;
+    titulo = `🧔🏽 ${nomeBot()} bateu!`;
+    texto = `Ele leva os ${ganho} pontos da sua mão. «A derrota também ensina.»`;
+  }
+
+  renderBot();
+  const placarTxt = `Você ${bot.pontos[0]} × ${bot.pontos[1]} ${nomeBot()}`;
+
+  if (bot.pontos[0] >= META || bot.pontos[1] >= META) {
+    const campeao = bot.pontos[0] >= META ? 'VOCÊ VENCEU A PARTIDA! 🏆' : `${nomeBot()} venceu a partida.`;
+    setTimeout(() => abrirModalFim('🎉 Fim de partida!', `${texto} ${campeao}`, placarTxt,
+      'Nova partida', () => { bot.pontos = [0, 0]; novaRodadaBot(); }, false), 700);
+  } else {
+    setTimeout(() => abrirModalFim(titulo, texto, placarTxt,
+      'Próxima rodada', novaRodadaBot, false), 700);
+  }
+}
+
+/* ==============================================================
+   MODOS ONLINE — Firebase Realtime Database
+   Estrutura: salas/{CODIGO} = {
+     modo: '1v1'|'2v2', estado: 'aguardando'|'jogando',
+     jogadores: {0:{nome,id}, 1:{...}, ...},
+     pontos: [x, y],   // por jogador (1x1) ou por dupla [A, B] (2x2)
+     jogo: { maos, dorme, cadeia, vez, passes, fim }
+   }
+   Duplas no 2x2: assentos 0 e 2 = Dupla A | 1 e 3 = Dupla B
+   (a ordem de jogo alterna as duplas naturalmente: 0→1→2→3)
+   ============================================================== */
+let db = null;
+let sala = null;         // dados atuais da sala (vindos do listener)
+let salaRef = null;
+let meuAssento = -1;
+let meuId = null;
+let codigoAtual = null;
+let modoAtual = null;    // 'bot' | 'online'
+let pendenteOnline = null;
+
+const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function gerarCodigo() {
+  let c = '';
+  for (let i = 0; i < 4; i++) c += LETRAS[Math.floor(Math.random() * LETRAS.length)];
+  return c;
+}
+
+function gerarId() {
+  return 'j' + Math.random().toString(36).slice(2, 10);
+}
+
+function initFirebase() {
+  if (db) return true;
+  if (typeof firebase === 'undefined') {
+    alert('Sem conexão com a internet. O modo online precisa de internet — mas você pode jogar contra o Filósofo!');
+    return false;
+  }
+  if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) {
+    alert('Configuração do Firebase pendente!\n\nAbra o domino.html e cole seu firebaseConfig (o mesmo do Adedonha) no início do script, onde está marcado com ⚠️.');
+    return false;
+  }
+  firebase.initializeApp(FIREBASE_CONFIG);
+  db = firebase.database();
+  return true;
+}
+
+function pegarNome() {
+  const nome = document.getElementById('inputNome').value.trim();
+  if (!nome) {
+    alert('Escreva seu nome primeiro!');
+    return null;
+  }
+  try { localStorage.setItem('dominoNome', nome); } catch (e) {}
+  return nome;
+}
+
+function maxJogadores(modo) { return modo === '2v2' ? 4 : 2; }
+function timeDe(assento) { return assento % 2 === 0 ? 'A' : 'B'; }
+
+// ---------- criar sala ----------
+function criarSala(modo) {
+  if (!initFirebase()) return;
+  const nome = pegarNome();
+  if (!nome) return;
+
+  meuId = gerarId();
+  const codigo = gerarCodigo();
+  const escolhaPecas = document.getElementById('selEscolhaOnline').value === 'escolher';
+  try { localStorage.setItem('dominoEscolhaOnline', escolhaPecas ? 'escolher' : 'sorteio'); } catch (e) {}
+  const dados = {
+    modo,
+    estado: 'aguardando',
+    criadoEm: firebase.database.ServerValue.TIMESTAMP,
+    escolhaPecas,
+    jogadores: { 0: { nome, id: meuId } },
+    pontos: [0, 0]
+  };
+  db.ref('salas/' + codigo).set(dados)
+    .then(() => conectarNaSala(codigo, 0))
+    .catch(err => alert('Não foi possível criar a sala: ' + err.message));
+}
+
+// ---------- entrar em sala existente ----------
+function entrarSala() {
+  if (!initFirebase()) return;
+  const nome = pegarNome();
+  if (!nome) return;
+  const codigo = document.getElementById('inputCodigo').value.trim().toUpperCase();
+  if (codigo.length !== 4) { alert('O código tem 4 caracteres.'); return; }
+
+  meuId = gerarId();
+  const ref = db.ref('salas/' + codigo);
+
+  // 1º passo: busca a sala direto no servidor
+  ref.get().then(snap => {
+    const s = snap.val();
+    if (!s) { alert('Sala não encontrada. Confira o código.'); return; }
+    if (s.estado !== 'aguardando') { alert('Essa partida já começou.'); return; }
+    tentarAssento(ref, s, nome, codigo, 0);
+  }).catch(err => alert('Erro ao buscar a sala: ' + err.message));
+}
+
+// 2º passo: reserva um assento livre (a transação no assento
+// individual evita que duas pessoas peguem o mesmo lugar)
+function tentarAssento(ref, s, nome, codigo, aPartirDe) {
+  const max = maxJogadores(s.modo);
+  let alvo = -1;
+  for (let i = aPartirDe; i < max; i++) {
+    if (!(s.jogadores || {})[i]) { alvo = i; break; }
+  }
+  if (alvo < 0) { alert('A sala está cheia.'); return; }
+
+  ref.child('jogadores/' + alvo).transaction(atual => {
+    if (atual === null) return { nome, id: meuId }; // livre: é meu!
+    return; // ocupado: aborta e tentamos o próximo
+  }).then(result => {
+    if (result.committed) {
+      conectarNaSala(codigo, alvo);
+    } else {
+      // alguém foi mais rápido neste assento: relê e tenta o próximo
+      ref.get().then(snap2 => {
+        const s2 = snap2.val();
+        if (!s2 || s2.estado !== 'aguardando') {
+          alert('Não foi possível entrar na sala.');
+          return;
+        }
+        tentarAssento(ref, s2, nome, codigo, alvo + 1);
+      });
+    }
+  }).catch(err => alert('Erro ao entrar: ' + err.message));
+}
+
+// ---------- conectar e escutar a sala ----------
+function conectarNaSala(codigo, assento) {
+  codigoAtual = codigo;
+  meuAssento = assento;
+  modoAtual = 'online';
+  document.getElementById('filosofoArea').style.display = 'none';
+
+  try {
+    sessionStorage.setItem('dominoSessao', JSON.stringify({ codigo, assento, id: meuId }));
+  } catch (e) {}
+
+  salaRef = db.ref('salas/' + codigo);
+  salaRef.on('value', snap => {
+    sala = snap.val();
+    if (!sala) {
+      alert('A sala foi encerrada.');
+      sairDaSala();
+      return;
+    }
+    renderOnline();
+  });
+}
+
+function sairDaSala() {
+  // libera o assento se a partida ainda não começou
+  if (salaRef && sala && sala.estado === 'aguardando' && meuAssento >= 0) {
+    salaRef.child('jogadores/' + meuAssento).remove();
+  }
+  if (salaRef) salaRef.off();
+  salaRef = null; sala = null; meuAssento = -1; codigoAtual = null; modoAtual = null;
+  try { sessionStorage.removeItem('dominoSessao'); } catch (e) {}
+  fecharModais();
+  mostrarTela('telaMenu');
+  atualizarBotaoVoltar();
+}
+
+// ---------- iniciar partida (anfitrião = assento 0) ----------
+function comecarOnline() {
+  const max = maxJogadores(sala.modo);
+  const qtd = Object.keys(sala.jogadores || {}).filter(k => sala.jogadores[k]).length;
+  if (qtd < max) { alert(`Faltam jogadores: ${qtd}/${max}.`); return; }
+  salaRef.update({ estado: 'jogando', jogo: gerarJogoNovaRodada() });
+}
+
+// gera a rodada conforme a configuração da sala:
+// sorteio automático ou fase de escolha das peças
+function gerarJogoNovaRodada() {
+  const max = maxJogadores(sala.modo);
+  return sala.escolhaPecas
+    ? novaFaseEscolha()
+    : distribuir(max, sala.modo === '1v1'); // dorme só no 1x1
+}
+
+/* ---------- fase de escolha das peças (online) ----------
+   As 28 peças viradas ficam numa pilha compartilhada no Firebase.
+   Todos os jogadores pegam ao mesmo tempo; uma transação por peça
+   garante que dois não levem a mesma. Quando todos completarem 7,
+   o anfitrião fecha a fase: no 1x1 o resto vira dorme; na dupla
+   as 28 se esgotam. */
+function novaFaseEscolha() {
+  const pecas = embaralhar(criarPecas());
+  const pilha = {};
+  pecas.forEach((p, i) => { pilha['p' + i] = p; });
+  return { fase: 'escolha', pilha, passes: 0, fim: null };
+}
+
+let pegandoPeca = false;
+let finalizandoEscolha = false;
+
+function pegarPecaOnline(chave) {
+  if (pegandoPeca || !sala || !sala.jogo) return;
+  const minha = ((sala.jogo.maos || [])[meuAssento]) || [];
+  if (minha.length >= 7) return;
+  pegandoPeca = true;
+
+  let pecaPega = null;
+  salaRef.child('jogo/pilha/' + chave).transaction(atual => {
+    if (atual == null) return; // outro jogador levou esta peça
+    pecaPega = atual;
+    return null; // remove da pilha
+  }).then(result => {
+    if (result.committed && pecaPega) {
+      const novaMao = minha.map(p => p.slice());
+      novaMao.push(pecaPega);
+      return salaRef.child('jogo/maos/' + meuAssento).set(novaMao);
+    }
+  }).catch(() => {}).finally(() => { pegandoPeca = false; });
+}
+
+function renderEscolhaOnline() {
+  fecharModais();
+  mostrarTela('telaEscolha');
+  const n = maxJogadores(sala.modo);
+  const j = sala.jogo;
+  const maos = [];
+  for (let i = 0; i < n; i++) maos[i] = ((j.maos || [])[i] || []);
+  const minha = maos[meuAssento];
+
+  // progresso de todos os jogadores
+  const progresso = [];
+  for (let i = 0; i < n; i++) {
+    const nome = i === meuAssento ? 'Você'
+      : (((sala.jogadores || {})[i] || {}).nome || `Jogador ${i + 1}`);
+    progresso.push(`${nome}: ${maos[i].length}/7`);
+  }
+  document.getElementById('contadorEscolha').textContent = progresso.join('  ·  ');
+
+  const pilha = j.pilha || {};
+  const mesaEl = document.getElementById('mesaEscolha');
+  mesaEl.innerHTML = '';
+  Object.keys(pilha).forEach(ch => {
+    const el = document.createElement('div');
+    el.className = 'pecaFechada';
+    if (minha.length < 7) {
+      el.addEventListener('click', () => pegarPecaOnline(ch));
+    } else {
+      el.style.opacity = '.5';
+    }
+    mesaEl.appendChild(el);
+  });
+  document.getElementById('minhasEscolhidas').innerHTML =
+    minha.map(p => pecaHTML(p, true, '')).join('');
+
+  // anfitrião fecha a fase quando todos tiverem 7 peças
+  if (meuAssento === 0 && maos.every(m => m.length === 7) && !finalizandoEscolha) {
+    finalizandoEscolha = true;
+    const copias = maos.map(m => m.map(p => p.slice()));
+    const dorme = sala.modo === '1v1' ? Object.values(pilha) : [];
+    salaRef.update({ jogo: montarJogo(copias, dorme) })
+      .catch(() => {})
+      .finally(() => { finalizandoEscolha = false; });
+  }
+}
+
+// normaliza o estado vindo do Firebase (arrays vazios somem lá!)
+function normalizar(jogo, n) {
+  const j = JSON.parse(JSON.stringify(jogo));
+  j.maos = j.maos || [];
+  for (let i = 0; i < n; i++) j.maos[i] = j.maos[i] || [];
+  j.cadeia = j.cadeia || [];
+  j.dorme = j.dorme || [];
+  j.passes = j.passes || 0;
+  j.fim = j.fim || null;
+  return j;
+}
+
+/* ---------- renderização do modo online ---------- */
+function renderOnline() {
+  if (!sala) return;
+
+  // ---- Sala de espera ----
+  if (sala.estado === 'aguardando') {
+    fecharModais();
+    mostrarTela('telaSala');
+    document.getElementById('codigoSala').textContent = codigoAtual;
+    document.getElementById('modoSala').textContent =
+      (sala.modo === '2v2' ? 'Modo: Dupla (2x2) — sua dupla é quem senta em frente' : 'Modo: 1 contra 1')
+      + (sala.escolhaPecas ? ' · cada um escolhe as peças' : '');
+
+    const max = maxJogadores(sala.modo);
+    let html = '';
+    for (let i = 0; i < max; i++) {
+      const jog = (sala.jogadores || {})[i];
+      const time = sala.modo === '2v2' ? `<span class="time ${timeDe(i)}">Dupla ${timeDe(i)}</span>` : '';
+      html += jog
+        ? `<div class="vaga"><span>${i === 0 ? '👑 ' : ''}${jog.nome}${jog.id === meuId ? ' (você)' : ''}</span>${time}</div>`
+        : `<div class="vaga livre"><span>aguardando jogador...</span>${time}</div>`;
+    }
+    document.getElementById('listaJogadores').innerHTML = html;
+
+    const souAnfitriao = meuAssento === 0;
+    const cheia = Object.keys(sala.jogadores || {}).filter(k => sala.jogadores[k]).length >= max;
+    document.getElementById('btnComecar').style.display = souAnfitriao ? '' : 'none';
+    document.getElementById('btnComecar').disabled = !cheia;
+    document.getElementById('aguardando').textContent = souAnfitriao
+      ? (cheia ? 'Todos prontos!' : 'Aguardando os colegas entrarem...')
+      : 'Aguardando o anfitrião começar...';
+    return;
+  }
+
+  // ---- Jogo em andamento ----
+  if (!sala.jogo) return;
+  if (sala.jogo.fase === 'escolha') { renderEscolhaOnline(); return; }
+  mostrarTela('telaJogo');
+  const n = maxJogadores(sala.modo);
+  const j = normalizar(sala.jogo, n);
+  const pontos = sala.pontos || [0, 0];
+
+  // placar
+  if (sala.modo === '2v2') {
+    document.getElementById('placarTopo').innerHTML =
+      `<span>Dupla A: <b>${pontos[0]}</b></span><span>Dupla B: <b>${pontos[1]}</b></span><span style="opacity:.6">meta ${META}</span>`;
+  } else {
+    const n0 = ((sala.jogadores || {})[0] || {}).nome || 'Jogador 1';
+    const n1 = ((sala.jogadores || {})[1] || {}).nome || 'Jogador 2';
+    document.getElementById('placarTopo').innerHTML =
+      `<span>${n0}: <b>${pontos[0]}</b></span><span>${n1}: <b>${pontos[1]}</b></span><span style="opacity:.6">meta ${META}</span>`;
+  }
+
+  // assentos
+  const lista = [];
+  for (let i = 0; i < n; i++) {
+    lista.push({
+      nome: ((sala.jogadores || {})[i] || {}).nome || `Jogador ${i + 1}`,
+      qtd: j.maos[i].length,
+      navez: j.vez === i && !j.fim,
+      souEu: i === meuAssento,
+      time: sala.modo === '2v2' ? timeDe(i) : null
+    });
+  }
+  renderAssentos(lista);
+
+  renderMesa(j.cadeia);
+  const minhaVez = j.vez === meuAssento && !j.fim;
+  renderMao(j.maos[meuAssento], j.cadeia, minhaVez, tocarPecaOnline);
+
+  document.getElementById('dormeInfo').textContent =
+    sala.modo === '1v1'
+      ? (j.dorme.length ? `Dorme: ${j.dorme.length} peça(s)` : 'Dorme vazio')
+      : '';
+
+  const posso = j.maos[meuAssento].some(p => encaixa(p, j.cadeia));
+  const temDorme = sala.modo === '1v1' && j.dorme.length > 0;
+  document.getElementById('btnComprar').style.display = sala.modo === '1v1' ? '' : 'none';
+  document.getElementById('btnComprar').disabled = !minhaVez || posso || !temDorme;
+  document.getElementById('btnPassar').disabled = !minhaVez || posso || temDorme;
+
+  // sem jogada possível? age sozinho (compra ou passa)
+  if (minhaVez && !posso) {
+    agendarAuto(autoJogadorOnline, 1200);
+  } else {
+    cancelarAuto();
+  }
+
+  if (j.fim) {
+    mostrarFimOnline(j, pontos);
+    setStatus('');
+  } else {
+    fecharModalFimSePreciso();
+    if (minhaVez) {
+      setStatus(posso ? 'Sua vez! Toque numa peça destacada.'
+        : (temDorme ? 'Sem jogada — comprando do dorme...' : 'Sem jogadas — passando a vez...'));
+    } else {
+      const nomeVez = ((sala.jogadores || {})[j.vez] || {}).nome || 'adversário';
+      setStatus(`Vez de ${nomeVez}...`);
+    }
+  }
+}
+
+function autoJogadorOnline() {
+  if (escrevendoJogo || !sala || !sala.jogo || sala.jogo.fase === 'escolha') return;
+  const n = maxJogadores(sala.modo);
+  const j = normalizar(sala.jogo, n);
+  if (j.vez !== meuAssento || j.fim) return;
+  if (j.maos[meuAssento].some(p => encaixa(p, j.cadeia))) return;
+  if (sala.modo === '1v1' && j.dorme.length) comprarOnline();
+  else passarOnline();
+}
+
+// fecha o modal de fim quando o anfitrião já iniciou a nova rodada
+function fecharModalFimSePreciso() {
+  const m = document.getElementById('modalFim');
+  if (m.classList.contains('aberto')) m.classList.remove('aberto');
+}
+
+/* ---------- jogadas online ---------- */
+function tocarPecaOnline(idx) {
+  const n = maxJogadores(sala.modo);
+  const j = normalizar(sala.jogo, n);
+  if (j.vez !== meuAssento || j.fim) return;
+  const p = j.maos[meuAssento][idx];
+  const e = pontaEsq(j.cadeia), d = pontaDir(j.cadeia);
+  if (p.includes(e) && p.includes(d) && e !== d) {
+    pendenteOnline = idx;
+    document.getElementById('modalPonta').classList.add('aberto');
+    return;
+  }
+  jogarOnline(idx, p.includes(e) ? 'esquerda' : 'direita');
+}
+
+// evita que uma ação automática dispare em cima de outra escrita
+let escrevendoJogo = false;
+function gravarJogo(atualiza) {
+  escrevendoJogo = true;
+  salaRef.update(atualiza)
+    .catch(() => {})
+    .finally(() => { escrevendoJogo = false; });
+}
+
+function jogarOnline(idx, ponta) {
+  if (escrevendoJogo) return;
+  const n = maxJogadores(sala.modo);
+  const j = normalizar(sala.jogo, n);
+  if (j.vez !== meuAssento || j.fim) return;
+
+  const peca = j.maos[meuAssento].splice(idx, 1)[0];
+  colocarNaCadeia(j.cadeia, peca, ponta);
+  j.passes = 0;
+
+  const atualiza = { jogo: j };
+
+  if (!j.maos[meuAssento].length) {
+    // bati! calcula os pontos ganhos pela rodada
+    const resultado = calcularVitoria(j, meuAssento, n);
+    j.fim = resultado.fim;
+    atualiza.pontos = resultado.pontos;
+  } else {
+    j.vez = (j.vez + 1) % n;
+  }
+  gravarJogo(atualiza);
+}
+
+function comprarOnline() {
+  if (escrevendoJogo) return;
+  const n = maxJogadores(sala.modo);
+  const j = normalizar(sala.jogo, n);
+  if (j.vez !== meuAssento || j.fim || !j.dorme.length) return;
+  j.maos[meuAssento].push(j.dorme.pop());
+  gravarJogo({ jogo: j });
+}
+
+function passarOnline() {
+  if (escrevendoJogo) return;
+  const n = maxJogadores(sala.modo);
+  const j = normalizar(sala.jogo, n);
+  if (j.vez !== meuAssento || j.fim) return;
+
+  j.passes++;
+  const atualiza = { jogo: j };
+
+  if (j.passes >= n) {
+    // jogo fechado: a menor mão individual decide
+    const resultado = calcularFechado(j, n);
+    j.fim = resultado.fim;
+    atualiza.pontos = resultado.pontos;
+  } else {
+    j.vez = (j.vez + 1) % n;
+  }
+  gravarJogo(atualiza);
+}
+
+/* ---------- cálculo de pontos ---------- */
+function calcularVitoria(j, vencedor, n) {
+  const pontos = (sala.pontos || [0, 0]).slice();
+  let ganho = 0;
+
+  if (sala.modo === '2v2') {
+    const timeV = vencedor % 2; // 0 = Dupla A, 1 = Dupla B
+    for (let i = 0; i < n; i++) if (i % 2 !== timeV) ganho += somaPips(j.maos[i]);
+    pontos[timeV] += ganho;
+    return { pontos, fim: { tipo: 'bateu', assento: vencedor, ganho, time: timeV } };
+  }
+  ganho = somaPips(j.maos[1 - vencedor]);
+  pontos[vencedor] += ganho;
+  return { pontos, fim: { tipo: 'bateu', assento: vencedor, ganho } };
+}
+
+function calcularFechado(j, n) {
+  const pontos = (sala.pontos || [0, 0]).slice();
+  const somas = j.maos.map(somaPips);
+  const menor = Math.min(...somas);
+
+  if (sala.modo === '2v2') {
+    const donoMenor = somas.indexOf(menor);
+    const timeV = donoMenor % 2;
+    // se a menor mão empata entre duplas diferentes, ninguém pontua
+    const empateEntreTimes = somas.some((s, i) => s === menor && i % 2 !== timeV);
+    if (empateEntreTimes) return { pontos, fim: { tipo: 'fechado', empate: true, somas } };
+    let ganho = 0;
+    for (let i = 0; i < n; i++) if (i % 2 !== timeV) ganho += somas[i];
+    pontos[timeV] += ganho;
+    return { pontos, fim: { tipo: 'fechado', time: timeV, ganho, somas } };
+  }
+
+  if (somas[0] === somas[1]) return { pontos, fim: { tipo: 'fechado', empate: true, somas } };
+  const vencedor = somas.indexOf(menor);
+  const ganho = somas[1 - vencedor];
+  pontos[vencedor] += ganho;
+  return { pontos, fim: { tipo: 'fechado', assento: vencedor, ganho, somas } };
+}
+
+/* ---------- fim de rodada / partida online ---------- */
+function mostrarFimOnline(j, pontos) {
+  if (document.getElementById('modalFim').classList.contains('aberto')) return;
+
+  const fim = j.fim;
+  let titulo, texto;
+  const nomeDe = i => ((sala.jogadores || {})[i] || {}).nome || `Jogador ${i + 1}`;
+
+  if (fim.tipo === 'bateu') {
+    if (sala.modo === '2v2') {
+      titulo = fim.time === (meuAssento % 2) ? '🏆 Sua dupla venceu a rodada!' : '😅 A outra dupla venceu.';
+      texto = `${nomeDe(fim.assento)} bateu! A Dupla ${fim.time === 0 ? 'A' : 'B'} leva ${fim.ganho} pontos.`;
+    } else {
+      titulo = fim.assento === meuAssento ? '🏆 Você bateu!' : `${nomeDe(fim.assento)} bateu!`;
+      texto = `${fim.ganho} pontos vão para ${nomeDe(fim.assento)}.`;
+    }
+  } else {
+    titulo = '🔒 Jogo fechado!';
+    if (fim.empate) texto = 'Empate na contagem — ninguém pontua nesta rodada.';
+    else if (sala.modo === '2v2') texto = `Menor mão decide: a Dupla ${fim.time === 0 ? 'A' : 'B'} leva ${fim.ganho} pontos.`;
+    else texto = `Menor mão decide: ${nomeDe(fim.assento)} leva ${fim.ganho} pontos.`;
+  }
+
+  const placarTxt = sala.modo === '2v2'
+    ? `Dupla A ${pontos[0]} × ${pontos[1]} Dupla B`
+    : `${nomeDe(0)} ${pontos[0]} × ${pontos[1]} ${nomeDe(1)}`;
+
+  const acabou = pontos[0] >= META || pontos[1] >= META;
+  const souAnfitriao = meuAssento === 0;
+
+  if (acabou) {
+    const campeao = sala.modo === '2v2'
+      ? `A Dupla ${pontos[0] >= META ? 'A' : 'B'} venceu a partida! 🎉`
+      : `${pontos[0] >= META ? nomeDe(0) : nomeDe(1)} venceu a partida! 🎉`;
+    abrirModalFim('🎉 Fim de partida!', `${texto} ${campeao}`, placarTxt,
+      'Nova partida (zerar placar)', () => {
+        if (meuAssento !== 0) return;
+        salaRef.update({ pontos: [0, 0], jogo: gerarJogoNovaRodada() });
+      }, !souAnfitriao);
+  } else {
+    abrirModalFim(titulo, texto, placarTxt,
+      'Próxima rodada', () => {
+        if (meuAssento !== 0) return;
+        salaRef.update({ jogo: gerarJogoNovaRodada() });
+      }, !souAnfitriao);
+  }
+}
+
+/* ==============================================================
+   RETOMAR SESSÃO (se a página recarregar no meio do jogo)
+   ============================================================== */
+function atualizarBotaoVoltar() {
+  const btn = document.getElementById('btnVoltarSala');
+  let sessao = null;
+  try { sessao = JSON.parse(sessionStorage.getItem('dominoSessao')); } catch (e) {}
+  if (sessao && sessao.codigo) {
+    btn.style.display = '';
+    btn.textContent = `↩ Voltar à sala ${sessao.codigo}`;
+    btn.onclick = () => {
+      if (!initFirebase()) return;
+      meuId = sessao.id;
+      db.ref('salas/' + sessao.codigo).get().then(snap => {
+        const s = snap.val();
+        const jog = s && s.jogadores && s.jogadores[sessao.assento];
+        if (jog && jog.id === sessao.id) {
+          conectarNaSala(sessao.codigo, sessao.assento);
+        } else {
+          alert('A sala não existe mais ou seu lugar foi ocupado.');
+          try { sessionStorage.removeItem('dominoSessao'); } catch (e) {}
+          atualizarBotaoVoltar();
+        }
+      }).catch(() => alert('Não foi possível verificar a sala.'));
+    };
+  } else {
+    btn.style.display = 'none';
+  }
+}
+
+/* ==============================================================
+   EVENTOS DA INTERFACE
+   ============================================================== */
+document.getElementById('btnJogarBot').addEventListener('click', iniciarBot);
+document.getElementById('btnCriar1v1').addEventListener('click', () => criarSala('1v1'));
+document.getElementById('btnCriar2v2').addEventListener('click', () => criarSala('2v2'));
+document.getElementById('btnEntrar').addEventListener('click', entrarSala);
+document.getElementById('btnComecar').addEventListener('click', comecarOnline);
+document.getElementById('btnSairSala').addEventListener('click', sairDaSala);
+
+document.getElementById('btnMenu').addEventListener('click', () => {
+  if (modoAtual === 'online') {
+    if (confirm('Sair da partida e voltar ao menu?')) sairDaSala();
+  } else {
+    fecharModais();
+    mostrarTela('telaMenu');
+  }
+});
+
+document.getElementById('btnComprar').addEventListener('click', () => {
+  if (modoAtual === 'bot') {
+    const j = bot.jogo;
+    if (!j.dorme.length) return;
+    j.maos[0].push(j.dorme.pop());
+    setStatus('Você comprou uma peça do dorme.');
+    renderBot();
+  } else {
+    comprarOnline();
+  }
+});
+
+document.getElementById('btnPassar').addEventListener('click', () => {
+  if (modoAtual === 'bot') {
+    const j = bot.jogo;
+    j.passes++;
+    if (j.passes >= 2) return fimRodadaBot(null, 'fechado');
+    j.vez = 1;
+    setStatus(`Você passou. ${nomeBot()} vai jogar...`);
+    renderBot();
+    setTimeout(vezDoBot, 1000);
+  } else {
+    passarOnline();
+  }
+});
+
+document.getElementById('btnEsquerda').addEventListener('click', () => {
+  document.getElementById('modalPonta').classList.remove('aberto');
+  if (modoAtual === 'bot' && bot.pendente !== null) jogarBot(bot.pendente, 'esquerda');
+  if (modoAtual === 'online' && pendenteOnline !== null) jogarOnline(pendenteOnline, 'esquerda');
+  bot.pendente = null; pendenteOnline = null;
+});
+document.getElementById('btnDireita').addEventListener('click', () => {
+  document.getElementById('modalPonta').classList.remove('aberto');
+  if (modoAtual === 'bot' && bot.pendente !== null) jogarBot(bot.pendente, 'direita');
+  if (modoAtual === 'online' && pendenteOnline !== null) jogarOnline(pendenteOnline, 'direita');
+  bot.pendente = null; pendenteOnline = null;
+});
+
+document.getElementById('btnCancelarEscolha').addEventListener('click', () => {
+  if (modoAtual === 'online') {
+    if (confirm('Sair da partida e voltar ao menu?')) sairDaSala();
+    return;
+  }
+  escolha.pilha = []; escolha.minhas = [];
+  modoAtual = null;
+  mostrarTela('telaMenu');
+});
+
+/* ---------- inicialização ---------- */
+try {
+  const nomeSalvo = localStorage.getItem('dominoNome');
+  if (nomeSalvo) document.getElementById('inputNome').value = nomeSalvo;
+  const difSalva = localStorage.getItem('dominoDif');
+  if (difSalva) document.getElementById('selDificuldade').value = difSalva;
+  const escolhaSalva = localStorage.getItem('dominoEscolha');
+  if (escolhaSalva) document.getElementById('selEscolha').value = escolhaSalva;
+  const escolhaOnlineSalva = localStorage.getItem('dominoEscolhaOnline');
+  if (escolhaOnlineSalva) document.getElementById('selEscolhaOnline').value = escolhaOnlineSalva;
+} catch (e) {}
+atualizarBotaoVoltar();
+</script>
+</body>
+</html>
