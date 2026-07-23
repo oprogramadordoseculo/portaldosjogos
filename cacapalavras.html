@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#F0E7D3">
+<meta name="description" content="Caça-Palavras do escritor — encontre palavras de literatura, filosofia e poesia. Portal dos Jogos.">
+<title>Caça-Palavras — Portal dos Jogos</title>
+<style>
+  /* ============================================================
+     CAÇA-PALAVRAS — Portal dos Jogos
+     Tema: caderno de escritor (papel, tinta e âmbar)
+     ============================================================ */
+  :root {
+    --papel:      #F0E7D3;
+    --papel-alto: #FAF4E6;
+    --tinta:      #2E2618;
+    --ambar:      #B97C24;
+    --achado:     #7FB069;
+    --erro:       #C0492B;
+    --sombra:     rgba(60,45,20,.25);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,.025) 0 1px, transparent 1px 28px),
+      var(--papel);
+    color: var(--tinta);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header { text-align: center; padding: 14px 12px 4px; }
+  h1 {
+    margin: 0;
+    font-family: Palatino, "Palatino Linotype", Georgia, serif;
+    font-size: 1.45rem;
+    color: var(--ambar);
+  }
+  .subtitulo { font-size: .78rem; opacity: .7; font-style: italic; }
+
+  .info {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    font-size: .85rem;
+    padding: 8px 0 4px;
+  }
+  .info b { color: var(--ambar); }
+  #tema {
+    text-align: center;
+    font-family: Palatino, Georgia, serif;
+    font-size: 1rem;
+    font-weight: 700;
+    padding-bottom: 6px;
+  }
+
+  #grade {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 2px;
+    max-width: 380px;
+    margin: 0 auto;
+    padding: 8px;
+    background: var(--papel-alto);
+    border-radius: 12px;
+    box-shadow: 0 3px 10px var(--sombra);
+    user-select: none;
+  }
+  .celula {
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: clamp(.8rem, 3.6vw, 1.1rem);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background .12s, transform .12s;
+  }
+  .celula:active { transform: scale(.9); }
+  .celula.marcada { background: var(--ambar); color: #fff; }
+  .celula.achada { background: var(--achado); color: #fff; }
+  .celula.errada { background: var(--erro); color: #fff; }
+
+  #palavras {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    max-width: 400px;
+    margin: 12px auto;
+    padding: 0 12px;
+  }
+  .palavra {
+    font-size: .85rem;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 20px;
+    background: var(--papel-alto);
+    box-shadow: 0 1px 4px var(--sombra);
+    letter-spacing: .5px;
+  }
+  .palavra.riscada {
+    text-decoration: line-through;
+    opacity: .45;
+    background: var(--achado);
+    color: #fff;
+  }
+
+  .controles { text-align: center; padding: 8px 0 26px; }
+  button {
+    font-family: inherit;
+    font-size: .92rem;
+    font-weight: 600;
+    padding: 11px 22px;
+    border: none;
+    border-radius: 10px;
+    background: var(--ambar);
+    color: #fff;
+    box-shadow: 0 3px 6px var(--sombra);
+    cursor: pointer;
+  }
+  button:active { transform: scale(.96); }
+
+  /* modal de vitória */
+  #modal {
+    position: fixed; inset: 0;
+    background: rgba(46,38,24,.55);
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  #modal.aberto { display: flex; }
+  .caixa {
+    background: var(--papel-alto);
+    border: 2px solid var(--ambar);
+    border-radius: 16px;
+    padding: 24px 20px;
+    text-align: center;
+    max-width: 320px;
+    width: 100%;
+  }
+  .caixa h2 { margin: 0 0 8px; font-family: Palatino, Georgia, serif; color: var(--ambar); }
+  .caixa p { font-size: .9rem; line-height: 1.45; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🔍 Caça-Palavras</h1>
+  <div class="subtitulo">"Toda palavra escondida deseja ser encontrada."</div>
+</header>
+
+<div id="tema"></div>
+<div class="info">
+  <span>Encontradas: <b id="contagem">0/0</b></span>
+  <span>Tempo: <b id="tempo">00:00</b></span>
+</div>
+
+<div id="grade"></div>
+<div id="palavras"></div>
+
+<div class="controles">
+  <button id="btnNovo">Novo jogo</button>
+</div>
+
+<div id="modal">
+  <div class="caixa">
+    <h2>📖 Parabéns!</h2>
+    <p id="msgVitoria"></p>
+    <button id="btnDeNovo">Jogar outro tema</button>
+  </div>
+</div>
+
+<script>
+/* ==============================================================
+   CAÇA-PALAVRAS — como jogar:
+   Toque na PRIMEIRA letra da palavra e depois na ÚLTIMA.
+   Vale na horizontal, vertical e diagonal, em ambos os sentidos.
+   ============================================================== */
+const N = 10; // grade 10x10
+
+// palavras sem acento para caberem na grade
+const TEMAS = [
+  { nome: '✒️ Literatura',
+    palavras: ['METAFORA', 'ROMANCE', 'CRONICA', 'POESIA', 'SONETO', 'ENREDO', 'VERSOS', 'LEITOR'] },
+  { nome: '🏛️ Filosofia',
+    palavras: ['SOCRATES', 'VIRTUDE', 'PLATAO', 'LOGICA', 'DUVIDA', 'ETICA', 'RAZAO', 'ALMA'] },
+  { nome: '🌙 A Noite e o Luar',
+    palavras: ['ORVALHO', 'ESTRELA', 'AURORA', 'SERENO', 'POENTE', 'NOITE', 'BRISA', 'LUAR'] }
+];
+
+// letras frequentes do português para preencher os vazios
+const PREENCHIMENTO = 'AAAEEEIIOOOSSRRNMUTLCDPBGVH';
+
+const DIRECOES = [
+  [0, 1], [1, 0], [1, 1], [1, -1],
+  [0, -1], [-1, 0], [-1, -1], [-1, 1]
+];
+
+let tema = null;
+let letras = [];      // as 100 letras da grade
+let achadas = new Set();
+let celulasAchadas = new Set();
+let primeiro = null;  // índice da primeira letra tocada
+let inicio = 0;
+let cronometro = null;
+let proximoTema = Math.floor(Math.random() * TEMAS.length);
+
+function novoJogo() {
+  tema = TEMAS[proximoTema % TEMAS.length];
+  proximoTema++;
+  achadas = new Set();
+  celulasAchadas = new Set();
+  primeiro = null;
+  gerarGrade();
+  renderTudo();
+  document.getElementById('modal').classList.remove('aberto');
+  inicio = Date.now();
+  clearInterval(cronometro);
+  cronometro = setInterval(atualizarTempo, 1000);
+  atualizarTempo();
+}
+
+function atualizarTempo() {
+  const s = Math.floor((Date.now() - inicio) / 1000);
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  document.getElementById('tempo').textContent = `${mm}:${ss}`;
+}
+
+/* ---------- geração da grade ---------- */
+function gerarGrade() {
+  letras = Array(N * N).fill(null);
+  // coloca da palavra mais longa para a mais curta
+  const ordenadas = tema.palavras.slice().sort((a, b) => b.length - a.length);
+  for (const palavra of ordenadas) {
+    let colocada = false;
+    for (let t = 0; t < 400 && !colocada; t++) {
+      const [dl, dc] = DIRECOES[Math.floor(Math.random() * DIRECOES.length)];
+      const lin = Math.floor(Math.random() * N);
+      const col = Math.floor(Math.random() * N);
+      const fimL = lin + dl * (palavra.length - 1);
+      const fimC = col + dc * (palavra.length - 1);
+      if (fimL < 0 || fimL >= N || fimC < 0 || fimC >= N) continue;
+
+      // confere se as células estão livres ou têm a mesma letra
+      let cabe = true;
+      for (let k = 0; k < palavra.length; k++) {
+        const idx = (lin + dl * k) * N + (col + dc * k);
+        if (letras[idx] !== null && letras[idx] !== palavra[k]) { cabe = false; break; }
+      }
+      if (!cabe) continue;
+
+      for (let k = 0; k < palavra.length; k++) {
+        letras[(lin + dl * k) * N + (col + dc * k)] = palavra[k];
+      }
+      colocada = true;
+    }
+    // (com 400 tentativas em grade 10x10 sempre acha lugar)
+  }
+  // preenche o resto com letras aleatórias
+  for (let i = 0; i < letras.length; i++) {
+    if (letras[i] === null) {
+      letras[i] = PREENCHIMENTO[Math.floor(Math.random() * PREENCHIMENTO.length)];
+    }
+  }
+}
+
+/* ---------- renderização ---------- */
+function renderTudo() {
+  document.getElementById('tema').textContent = 'Tema: ' + tema.nome;
+  document.getElementById('contagem').textContent = `${achadas.size}/${tema.palavras.length}`;
+
+  const grade = document.getElementById('grade');
+  grade.innerHTML = '';
+  letras.forEach((l, i) => {
+    const cel = document.createElement('div');
+    cel.className = 'celula';
+    cel.textContent = l;
+    if (celulasAchadas.has(i)) cel.classList.add('achada');
+    if (primeiro === i) cel.classList.add('marcada');
+    cel.addEventListener('click', () => tocar(i));
+    grade.appendChild(cel);
+  });
+
+  document.getElementById('palavras').innerHTML = tema.palavras.map(p =>
+    `<span class="palavra ${achadas.has(p) ? 'riscada' : ''}">${p}</span>`
+  ).join('');
+}
+
+/* ---------- seleção: primeira letra + última letra ---------- */
+function tocar(i) {
+  if (primeiro === null) {
+    primeiro = i;
+    renderTudo();
+    return;
+  }
+  if (primeiro === i) { // tocou de novo na mesma: desmarca
+    primeiro = null;
+    renderTudo();
+    return;
+  }
+
+  const caminho = linhaEntre(primeiro, i);
+  primeiro = null;
+
+  if (!caminho) { piscarErro([i]); return; }
+
+  const texto = caminho.map(idx => letras[idx]).join('');
+  const reverso = texto.split('').reverse().join('');
+  const encontrada = tema.palavras.find(p =>
+    !achadas.has(p) && (p === texto || p === reverso));
+
+  if (encontrada) {
+    achadas.add(encontrada);
+    caminho.forEach(idx => celulasAchadas.add(idx));
+    renderTudo();
+    if (achadas.size === tema.palavras.length) vitoria();
+  } else {
+    piscarErro(caminho);
+  }
+}
+
+// devolve os índices em linha reta entre dois pontos (ou null)
+function linhaEntre(a, b) {
+  const l1 = Math.floor(a / N), c1 = a % N;
+  const l2 = Math.floor(b / N), c2 = b % N;
+  const dl = l2 - l1, dc = c2 - c1;
+  if (!(dl === 0 || dc === 0 || Math.abs(dl) === Math.abs(dc))) return null;
+  const passos = Math.max(Math.abs(dl), Math.abs(dc));
+  const sl = Math.sign(dl), sc = Math.sign(dc);
+  const caminho = [];
+  for (let k = 0; k <= passos; k++) {
+    caminho.push((l1 + sl * k) * N + (c1 + sc * k));
+  }
+  return caminho;
+}
+
+function piscarErro(indices) {
+  renderTudo();
+  const celulas = document.getElementById('grade').children;
+  indices.forEach(idx => {
+    if (!celulasAchadas.has(idx)) celulas[idx].classList.add('errada');
+  });
+  setTimeout(renderTudo, 450);
+}
+
+function vitoria() {
+  clearInterval(cronometro);
+  const tempo = document.getElementById('tempo').textContent;
+  document.getElementById('msgVitoria').textContent =
+    `Você encontrou todas as ${tema.palavras.length} palavras do tema "${tema.nome}" em ${tempo}!`;
+  setTimeout(() => document.getElementById('modal').classList.add('aberto'), 500);
+}
+
+document.getElementById('btnNovo').addEventListener('click', novoJogo);
+document.getElementById('btnDeNovo').addEventListener('click', novoJogo);
+
+novoJogo();
+</script>
+</body>
+</html>

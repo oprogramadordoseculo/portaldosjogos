@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#2A1B12">
+<meta name="description" content="Quebra-Cabeça deslizante — ordene as peças no menor número de movimentos. Portal dos Jogos.">
+<title>Quebra-Cabeça — Portal dos Jogos</title>
+<style>
+  /* ============================================================
+     QUEBRA-CABEÇA DESLIZANTE — Portal dos Jogos
+     Tema: madeira e âmbar (família visual do Dominó)
+     ============================================================ */
+  :root {
+    --madeira-escura: #2A1B12;
+    --madeira-media:  #3E2A1E;
+    --madeira-clara:  #5A3E2B;
+    --peca:           #F5EEDD;
+    --ambar:          #E8A33D;
+    --texto:          #F2E8D5;
+    --sombra:         rgba(0,0,0,.45);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.08) 0 2px, transparent 2px 26px),
+      linear-gradient(180deg, var(--madeira-media), var(--madeira-escura));
+    background-attachment: fixed;
+    color: var(--texto);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    text-align: center;
+  }
+  header { padding: 14px 12px 4px; }
+  h1 {
+    margin: 0;
+    font-family: Palatino, "Palatino Linotype", Georgia, serif;
+    font-size: 1.45rem;
+    color: var(--ambar);
+    text-shadow: 0 2px 4px var(--sombra);
+  }
+  .subtitulo { font-size: .78rem; opacity: .75; font-style: italic; }
+
+  .info {
+    display: flex;
+    justify-content: center;
+    gap: 22px;
+    font-size: .88rem;
+    padding: 10px 0 6px;
+  }
+  .info b { color: var(--ambar); font-size: 1.05rem; }
+
+  .opcoes {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    padding-bottom: 10px;
+  }
+  .opcoes button {
+    background: rgba(0,0,0,.3);
+    color: var(--texto);
+    border: 1px solid rgba(232,163,61,.4);
+  }
+  .opcoes button.ativo {
+    background: var(--ambar);
+    color: var(--madeira-escura);
+    font-weight: 700;
+  }
+
+  #tabuleiro {
+    position: relative;
+    margin: 0 auto;
+    background: var(--madeira-clara);
+    border-radius: 14px;
+    box-shadow: inset 0 4px 14px var(--sombra), 0 3px 10px var(--sombra);
+  }
+  .peca {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--peca);
+    color: var(--madeira-escura);
+    font-weight: 800;
+    border-radius: 10px;
+    box-shadow: 0 3px 6px var(--sombra), inset 0 0 0 1px rgba(0,0,0,.12);
+    cursor: pointer;
+    transition: transform .18s ease-out;
+    user-select: none;
+  }
+  .peca:active { filter: brightness(.94); }
+  .peca .numero { font-family: Palatino, Georgia, serif; }
+  .peca.certa { color: var(--ambar); } /* peça já na posição correta */
+
+  button {
+    font-family: inherit;
+    font-size: .9rem;
+    font-weight: 600;
+    padding: 10px 18px;
+    border: none;
+    border-radius: 10px;
+    background: var(--ambar);
+    color: var(--madeira-escura);
+    box-shadow: 0 3px 6px var(--sombra);
+    cursor: pointer;
+  }
+  button:active { transform: scale(.96); }
+  .controles { padding: 16px 0 28px; }
+
+  #modal {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.65);
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  #modal.aberto { display: flex; }
+  .caixa {
+    background: var(--madeira-media);
+    border: 2px solid var(--ambar);
+    border-radius: 16px;
+    padding: 24px 20px;
+    max-width: 320px;
+    width: 100%;
+    box-shadow: 0 8px 30px var(--sombra);
+  }
+  .caixa h2 { margin: 0 0 8px; font-family: Palatino, Georgia, serif; color: var(--ambar); }
+  .caixa p { font-size: .9rem; line-height: 1.5; }
+  .caixa .frase { font-style: italic; opacity: .85; font-size: .82rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🧩 Quebra-Cabeça</h1>
+  <div class="subtitulo">"A ordem nasce, peça por peça, do próprio caos."</div>
+</header>
+
+<div class="info">
+  <span>Movimentos: <b id="movs">0</b></span>
+  <span>Tempo: <b id="tempo">00:00</b></span>
+</div>
+
+<div class="opcoes">
+  <button id="btn3" class="ativo">3×3 Fácil</button>
+  <button id="btn4">4×4 Difícil</button>
+</div>
+
+<div id="tabuleiro"></div>
+
+<div class="controles">
+  <button id="btnEmbaralhar">Embaralhar de novo</button>
+</div>
+
+<div id="modal">
+  <div class="caixa">
+    <h2>🏆 Resolvido!</h2>
+    <p id="msgVitoria"></p>
+    <p class="frase" id="fraseVitoria"></p>
+    <button id="btnDeNovo">Jogar de novo</button>
+  </div>
+</div>
+
+<script>
+/* ==============================================================
+   QUEBRA-CABEÇA DESLIZANTE
+   Toque numa peça vizinha do espaço vazio para deslizá-la.
+   Ordene os números; o embaralhamento parte da solução com
+   movimentos válidos, então SEMPRE tem solução.
+   ============================================================== */
+const FRASES = [
+  '«A perseverança move montanhas — e peças.»',
+  '«Todo labirinto guarda uma saída para quem insiste.»',
+  '«Grandes obras se montam um pedaço por vez.» — O Filósofo',
+  '«Quem ordena o pequeno, aprende a ordenar o grande.»'
+];
+
+let tam = 3;          // 3x3 ou 4x4
+let celulas = [];     // celulas[posição] = número da peça (0 = vazio)
+let movimentos = 0;
+let inicio = 0;
+let cronometro = null;
+let jogando = false;
+let tamanhoPeca = 0;
+
+function novoJogo() {
+  const total = tam * tam;
+  celulas = [];
+  for (let i = 1; i < total; i++) celulas.push(i);
+  celulas.push(0); // vazio no fim
+
+  // embaralha com movimentos válidos (garante solução)
+  let anterior = -1;
+  for (let i = 0; i < total * 60; i++) {
+    const vazio = celulas.indexOf(0);
+    const vizinhos = vizinhosDe(vazio).filter(v => v !== anterior);
+    const alvo = vizinhos[Math.floor(Math.random() * vizinhos.length)];
+    anterior = vazio;
+    [celulas[vazio], celulas[alvo]] = [celulas[alvo], celulas[vazio]];
+  }
+
+  movimentos = 0;
+  jogando = true;
+  inicio = Date.now();
+  clearInterval(cronometro);
+  cronometro = setInterval(atualizarTempo, 1000);
+  atualizarTempo();
+  document.getElementById('modal').classList.remove('aberto');
+  montarTabuleiro();
+  render();
+}
+
+function vizinhosDe(pos) {
+  const l = Math.floor(pos / tam), c = pos % tam;
+  const v = [];
+  if (l > 0) v.push(pos - tam);
+  if (l < tam - 1) v.push(pos + tam);
+  if (c > 0) v.push(pos - 1);
+  if (c < tam - 1) v.push(pos + 1);
+  return v;
+}
+
+function atualizarTempo() {
+  const s = Math.floor((Date.now() - inicio) / 1000);
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  document.getElementById('tempo').textContent = `${mm}:${ss}`;
+}
+
+/* ---------- tabuleiro e peças ---------- */
+function montarTabuleiro() {
+  const tab = document.getElementById('tabuleiro');
+  const lado = Math.min(window.innerWidth - 32, 360);
+  const folga = 8;
+  tamanhoPeca = (lado - folga * 2 - (tam - 1) * 6) / tam;
+  tab.style.width = lado + 'px';
+  tab.style.height = lado + 'px';
+  tab.innerHTML = '';
+
+  for (let n = 1; n < tam * tam; n++) {
+    const el = document.createElement('div');
+    el.className = 'peca';
+    el.id = 'peca' + n;
+    el.style.width = tamanhoPeca + 'px';
+    el.style.height = tamanhoPeca + 'px';
+    el.style.fontSize = (tamanhoPeca * 0.42) + 'px';
+    el.innerHTML = `<span class="numero">${n}</span>`;
+    el.addEventListener('click', () => mover(n));
+    tab.appendChild(el);
+  }
+}
+
+function posicaoCSS(pos) {
+  const folga = 8;
+  const l = Math.floor(pos / tam), c = pos % tam;
+  const x = folga + c * (tamanhoPeca + 6);
+  const y = folga + l * (tamanhoPeca + 6);
+  return `translate(${x}px, ${y}px)`;
+}
+
+function render() {
+  document.getElementById('movs').textContent = movimentos;
+  celulas.forEach((n, pos) => {
+    if (n === 0) return;
+    const el = document.getElementById('peca' + n);
+    el.style.transform = posicaoCSS(pos);
+    el.classList.toggle('certa', n === pos + 1);
+  });
+}
+
+/* ---------- jogadas ---------- */
+function mover(n) {
+  if (!jogando) return;
+  const pos = celulas.indexOf(n);
+  const vazio = celulas.indexOf(0);
+  if (!vizinhosDe(pos).includes(vazio)) return;
+
+  [celulas[pos], celulas[vazio]] = [celulas[vazio], celulas[pos]];
+  movimentos++;
+  render();
+
+  if (resolvido()) vitoria();
+}
+
+function resolvido() {
+  for (let i = 0; i < celulas.length - 1; i++) {
+    if (celulas[i] !== i + 1) return false;
+  }
+  return true;
+}
+
+function vitoria() {
+  jogando = false;
+  clearInterval(cronometro);
+  const tempo = document.getElementById('tempo').textContent;
+  document.getElementById('msgVitoria').textContent =
+    `Você resolveu o ${tam}×${tam} em ${movimentos} movimentos e ${tempo}!`;
+  document.getElementById('fraseVitoria').textContent =
+    FRASES[Math.floor(Math.random() * FRASES.length)];
+  setTimeout(() => document.getElementById('modal').classList.add('aberto'), 400);
+}
+
+/* ---------- controles ---------- */
+document.getElementById('btnEmbaralhar').addEventListener('click', novoJogo);
+document.getElementById('btnDeNovo').addEventListener('click', novoJogo);
+
+document.getElementById('btn3').addEventListener('click', () => trocarTamanho(3));
+document.getElementById('btn4').addEventListener('click', () => trocarTamanho(4));
+
+function trocarTamanho(t) {
+  tam = t;
+  document.getElementById('btn3').classList.toggle('ativo', t === 3);
+  document.getElementById('btn4').classList.toggle('ativo', t === 4);
+  novoJogo();
+}
+
+novoJogo();
+</script>
+</body>
+</html>
